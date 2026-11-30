@@ -60,10 +60,9 @@ def act2(sandbox, url, diff, sha, live: bool) -> None:
     banner("ACT 2 - full pipeline: " + ("live Nemotron on Nebius Token Factory" if live else "stub generator"))
     if live:
         import generator as g
-        name, _, base = g._provider()
-        print(f"provider: {name} ({base})")
-        for tier, model in g.resolved_tiers():
-            print(f"  {tier:15s} -> {model}")
+        # Model IDs only. Never print g._provider(): its first value is the API key.
+        for var in ("TOKEN_FACTORY_MODEL_NANO", "TOKEN_FACTORY_MODEL_SUPER", "TOKEN_FACTORY_MODEL_ULTRA"):
+            print(f"  {var:26s} -> {os.getenv(var, '(unset)')}")
 
         def real_generate(gap, example_tests, attempt=1, prior_failure=None):
             source = sandbox.read_file(f"{REPO}/{gap.file}")
@@ -73,10 +72,14 @@ def act2(sandbox, url, diff, sha, live: bool) -> None:
                   flush=True)
             return c
 
-        rp.generate_test = real_generate
+        generate = real_generate
+    else:
+        import generator_stub
+        generate = generator_stub.generate_test
 
+    # Pass generate= explicitly: run_pipeline's default is bound to the LLM generator at import.
     r = rp.run_pipeline(sandbox, url, sha, diff, ["billing.py"],
-                        config=PipelineConfig(max_attempts_per_gap=3), repo_path=REPO)
+                        config=PipelineConfig(max_attempts_per_gap=3), repo_path=REPO, generate=generate)
     banner("RESULT")
     for rec in r.records:
         trail = ", ".join(f"{c.model_tier_used}:{'OK' if v.verified else v.status + ('/missed-gap' if v.status == 'pass' else '')}"
@@ -84,7 +87,8 @@ def act2(sandbox, url, diff, sha, live: bool) -> None:
         print(f"  {'VERIFIED ' if rec.final_status == 'verified_pass' else 'NOT VERIFIED'}  {rec.gap}\n      attempts: {trail}")
     print(f"\n{r.gaps_found} gaps | {r.tests_generated} tests generated | "
           f"{r.tests_verified_pass} verified | {r.duration_seconds:.1f}s")
-    out = ROOT / "demo_report.md"
+    out = Path.home() / "vtga-video" / "demo_report.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.report_markdown, encoding="utf-8")
     print(f"full markdown report: {out}")
 
