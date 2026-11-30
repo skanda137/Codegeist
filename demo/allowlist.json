@@ -1,0 +1,65 @@
+{
+  "_comment": "At most 6 cases. Values may use {repo_root} and {seed_dir}. The server adds --sandbox-cwd, --output and --json-output itself. Only the cases below are runnable; there is no way to name another repo, ref or file from a request. Every case is built by demo/seed.py as a local repo and needs nothing beyond pytest and coverage in the sandbox (live runs never install dependencies). Not included: the seeded weather and schedule repos, which need requests / python-dateutil.",
+  "cases": [
+    {
+      "id": "billing-toy",
+      "label": "Toy PR: calculate_discount() with only the member path tested",
+      "kind": "constructed",
+      "cli_args": [
+        "--repo-url", "{seed_dir}/billing-toy/repo",
+        "--ref", "f37cf3fd6d84f3fb763bbc95ebf1b17a8635f225",
+        "--diff-file", "{seed_dir}/billing-toy/pr.diff",
+        "--changed-files", "billing.py",
+        "--max-attempts", "3"
+      ]
+    },
+    {
+      "id": "seeded-inventory",
+      "label": "Seeded eval repo: inventory (stateful class, exception paths)",
+      "kind": "seeded",
+      "cli_args": [
+        "--repo-url", "{seed_dir}/seeded-inventory/repo",
+        "--ref", "db59289b7939a8e59b1a6f458262ea0c5c2e7150",
+        "--diff-file", "{seed_dir}/seeded-inventory/pr.diff",
+        "--changed-files", "inventory.py",
+        "--max-attempts", "3"
+      ]
+    },
+    {
+      "id": "seeded-textkit",
+      "label": "Seeded eval repo: textkit (string helpers, loops, branches)",
+      "kind": "seeded",
+      "cli_args": [
+        "--repo-url", "{seed_dir}/seeded-textkit/repo",
+        "--ref", "73a260f8ed6d162046c3f499cd8b909694eea4ce",
+        "--diff-file", "{seed_dir}/seeded-textkit/pr.diff",
+        "--changed-files", "textkit.py",
+        "--max-attempts", "3"
+      ]
+    },
+    {
+      "id": "boltons-453-dropped-tests",
+      "label": "Real PR boltons #453 with its own test changes removed (constructed)",
+      "kind": "constructed",
+      "cli_args": [
+        "--repo-url", "{seed_dir}/boltons-453-dropped-tests/repo",
+        "--ref", "88f03f4e3947f0b0b2d6fd344b6db04091c4aa3f",
+        "--diff-file", "{seed_dir}/boltons-453-dropped-tests/pr.diff",
+        "--changed-files", "boltons/statsutils.py",
+        "--max-attempts", "3"
+      ]
+    },
+    {
+      "id": "sqlparse-865",
+      "label": "Real PR sqlparse #865 as merged: it shipped with tests, so 0 gaps",
+      "kind": "pr",
+      "cli_args": [
+        "--repo-url", "{seed_dir}/sqlparse-865/repo",
+        "--ref", "b4835c451720119b5664e012d0d7fdfaeab5c2a4",
+        "--diff-file", "{seed_dir}/sqlparse-865/pr.diff",
+        "--changed-files", "sqlparse/sql.py",
+        "--max-attempts", "3"
+      ]
+    }
+  ]
+}

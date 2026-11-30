@@ -1,0 +1,7 @@
+# Runtime deps for the demo server AND for the sandboxed verification (pytest and coverage
+# are run inside the bubblewrap sandbox from this same venv; openai is imported by
+# generator.py). The pipeline's own pins come from the root requirements.txt, so the demo
+# runs the versions the evals ran on.
+-r ../requirements.txt
+fastapi==0.162.0
+uvicorn==0.54.0

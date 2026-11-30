@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verified Test-Gap Agent demo</title>
+<style>
+  :root { --bg:#fbfbfa; --fg:#1d2327; --muted:#5b6670; --line:#d9dde0; --card:#fff; --ok:#14683a; --warn:#8a5a00; --bad:#a3262a; --replay:#1f4e8c; --live:#14683a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181b; --fg:#e8ecee; --muted:#9aa5ad; --line:#2c343a; --card:#1b2125; --ok:#5fcf8f; --warn:#e5b24d; --bad:#ff8087; --replay:#7db1ff; --live:#5fcf8f; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:56rem; margin:0 auto; padding:1.5rem 1rem 3rem; }
+  h1 { font-size:1.5rem; margin:0 0 .25rem; } h2 { font-size:1.1rem; margin:1.75rem 0 .5rem; }
+  p { margin:.4rem 0; } .muted { color:var(--muted); font-size:.92rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin:1.25rem 0 .5rem; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:.15rem; }
+  select, button { font:inherit; padding:.45rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  select { min-width:16rem; max-width:100%; }
+  button { background:var(--fg); color:var(--bg); border-color:var(--fg); cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+  #banner { margin:.75rem 0; padding:.6rem .8rem; border-left:5px solid var(--line); background:var(--card); border-radius:4px; font-weight:600; }
+  #banner.replay { border-color:var(--replay); } #banner.live { border-color:var(--live); } #banner.bad { border-color:var(--bad); }
+  #note { margin:.25rem 0; color:var(--warn); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:.75rem .9rem; margin:.6rem 0; }
+  .gap-title { font-weight:600; } .tag { display:inline-block; font-size:.78rem; padding:.05rem .45rem; border-radius:999px; border:1px solid currentColor; margin-left:.4rem; vertical-align:middle; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  details { margin:.5rem 0; } summary { cursor:pointer; }
+  pre { margin:.4rem 0; padding:.6rem; overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre-wrap; word-break:break-word; }
+  footer { margin-top:2.5rem; padding-top:1rem; border-top:1px solid var(--line); font-size:.9rem; color:var(--muted); }
+  a { color:var(--replay); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verified Test-Gap Agent</h1>
+  <p>Given a pull request, the agent finds the new lines no test covers, asks a Nemotron model to write a test for each, then runs that test in a sandbox. A test counts as <strong>verified</strong> only if it passes, executes those exact lines, and asserts something. Verified does not mean the test catches every bug.</p>
+
+  <div class="controls">
+    <div><label for="case">Case</label><select id="case" disabled><option>Loading cases...</option></select></div>
+    <div><label for="mode">Mode</label>
+      <select id="mode" style="min-width:12rem">
+        <option value="replay">Replay (recorded real run)</option>
+        <option value="live">Live (calls the model, limited)</option>
+      </select></div>
+    <button id="run" disabled>Run</button>
+  </div>
+  <p class="muted" id="case-meta"></p>
+
+  <div id="banner" hidden role="status" aria-live="polite"></div>
+  <p id="note" hidden></p>
+
+  <section id="results" hidden>
+    <h2>1. Gaps the pull request left untested</h2><div id="gaps"></div>
+    <h2>2. Attempts, tier by tier</h2><div id="attempts"></div>
+    <h2>3. Final report</h2><pre id="report"></pre>
+  </section>
+
+  <footer>
+    <p>Inference: Nemotron models on Nebius Token Factory (inference only). Generated tests run in a local bubblewrap sandbox on this server with no network. Details: {{EVIDENCE_LINK}} &middot; {{LIMITATIONS_LINK}}.</p>
+    <p>Live runs are capped (one at a time, a few per visitor per hour, a daily total). When a cap is hit, or live mode is not configured, the page shows a recorded replay and says so.</p>
+  </footer>
+</main>
+
+<script>
+"use strict";
+// Everything below renders with textContent. Model-written code and tool output are never parsed as HTML.
+const $ = (id) => document.getElementById(id);
+function el(tag, props, kids) {
+  const n = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) { if (k === "text") n.textContent = v; else n.setAttribute(k, v); }
+  for (const kid of kids || []) n.appendChild(kid);
+  return n;
+}
+function verdictOf(v) {
+  if (!v) return ["rejected before running", "warn"];
+  if (v.verified) return ["verified: passed and executed the gap", "ok"];
+  if (v.status === "pass") return ["passed but never executed the gap", "warn"];
+  if (v.status === "fail") return ["failed", "bad"];
+  return ["error", "bad"];
+}
+let cases = [];
+async function loadCases() {
+  const sel = $("case");
+  try {
+    const r = await fetch("/api/cases"); cases = await r.json();
+    sel.replaceChildren(...cases.map((c) => el("option", { value: c.id, text: c.label + "  [" + c.kind + "]" })));
+    sel.disabled = cases.length === 0; $("run").disabled = cases.length === 0;
+    sel.addEventListener("change", showMeta); showMeta();
+  } catch (e) { sel.replaceChildren(el("option", { text: "Could not load cases" })); }
+}
+function showMeta() {
+  const c = cases.find((x) => x.id === $("case").value); if (!c) return;
+  const r = c.replay.available ? "Replay recorded " + c.replay.recorded_at.slice(0, 10) + ", commit " + c.replay.commit_sha.slice(0, 7) : "No replay recorded yet for this case";
+  $("case-meta").textContent = r + (c.live_possible ? "  |  live run available" : "  |  live run not available here");
+}
+function setBanner(text, kind) { const b = $("banner"); b.hidden = !text; b.textContent = text || ""; b.className = kind || ""; }
+function setNote(text) { const n = $("note"); n.hidden = !text; n.textContent = text || ""; }
+function render(job) {
+  const res = job.result || {};
+  const gaps = $("gaps"), att = $("attempts");
+  gaps.replaceChildren(); att.replaceChildren();
+  const recs = res.records || [];
+  if (res.counts && res.counts.gaps_found === 0) gaps.appendChild(el("p", { text: "No gaps found: every new line was already covered. Nothing to generate." }));
+  else if (!recs.length) gaps.appendChild(el("p", { class: "muted", text: "Structured gap data is not available for this run; see the final report below." }));
+  for (const rec of recs) {
+    const g = rec.gap, v = rec.final_status === "verified_pass";
+    gaps.appendChild(el("div", { class: "card" }, [el("span", { class: "gap-title", text: g.label || (g.file + ":" + g.start_line) }),
+      el("span", { class: "tag " + (v ? "ok" : "warn"), text: v ? "closed" : "not closed" })]));
+    const box = el("div", { class: "card" }, [el("div", { class: "gap-title", text: g.label || g.file })]);
+    for (const a of rec.attempts) {
+      const [label, cls] = verdictOf(a.verdict);
+      const d = el("details", null, [el("summary", { text: "Attempt " + a.attempt + " (" + (a.tier || "unknown tier") + "): " + label }),
+        el("pre", { text: a.verdict ? a.verdict.message : "The generated code failed the static checks and was not run." }),
+        el("pre", { text: a.code })]);
+      d.firstChild.className = cls; box.appendChild(d);
+    }
+    att.appendChild(box);
+  }
+  if (res.counts) att.appendChild(el("p", { class: "muted", text: res.counts.gaps_found + " gap(s), " + res.counts.tests_generated + " test(s) generated, " + res.counts.verified + " verified." }));
+  $("report").textContent = res.report_markdown || "";
+  $("results").hidden = false;
+}
+async function run() {
+  const btn = $("run"); btn.disabled = true; setNote(""); $("results").hidden = true;
+  const body = { case_id: $("case").value, mode: $("mode").value };
+  try {
+    const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const job = await r.json();
+    if (!r.ok) { setBanner(typeof job.detail === "string" ? job.detail : "Request not accepted", "bad"); return; }
+    let cur = job, waited = 0;
+    while (cur.status === "queued" || cur.status === "running") {
+      setBanner(cur.banner + "  (" + waited + " s)", "live"); await new Promise((s) => setTimeout(s, 1500)); waited += 1.5;
+      const p = await fetch("/api/run/" + encodeURIComponent(job.id)); cur = await p.json();
+    }
+    setBanner(cur.banner, cur.mode_effective === "replay" ? "replay" : (cur.status === "done" ? "live" : "bad"));
+    if (cur.fallback_reason) setNote("Showing a recorded replay instead of a live run: " + cur.fallback_reason + ".");
+    if (cur.status === "done") render(cur); else setNote((cur.error || "The run did not finish.") );
+  } catch (e) { setBanner("Could not reach the server", "bad"); }
+  finally { btn.disabled = false; }
+}
+$("run").addEventListener("click", run);
+loadCases();
+</script>
+</body>
+</html>

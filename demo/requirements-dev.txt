@@ -1,0 +1,3 @@
+# Extra deps for running demo/tests only.
+-r requirements.txt
+httpx==0.28.1

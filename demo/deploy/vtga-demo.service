@@ -1,0 +1,43 @@
+# Install: sudo cp demo/deploy/vtga-demo.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Paths below assume the layout in demo/deploy/README.md. Change them together if you use another.
+[Unit]
+Description=Verified Test-Gap Agent public demo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vtga
+Group=vtga
+WorkingDirectory=/home/vtga/vtga
+
+# The API key and settings live OUTSIDE the repository: /etc/vtga-demo.env, owner root:root, mode
+# 0600. systemd reads EnvironmentFile as root before dropping to User=vtga, so the service still gets
+# the key, while generated tests (which run as vtga and can see /etc read-only) cannot open the file.
+# Before the first start, run demo/deploy/check_isolation.py as vtga (README step 6b): all PASS.
+# Never put the key in this unit file, in the repo, or in a .env under the checkout.
+EnvironmentFile=/etc/vtga-demo.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+# --proxy-headers with a localhost-only trust list: X-Forwarded-For is honoured only when it comes
+# from a reverse proxy on this machine, so a visitor cannot spoof the address the per-IP limit uses.
+ExecStart=/home/vtga/venv/bin/uvicorn demo.server:create_app --factory --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=3
+
+# Hardening. Deliberately NOT set: RestrictNamespaces, PrivateUsers, MemoryDenyWriteExecute and
+# SystemCallFilter, because bubblewrap needs user namespaces to build the sandbox.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# Outer bounds around everything the service starts (uvicorn, cli.py, the sandboxes). Starting values,
+# not tuned: raise them if legitimate runs get killed.
+MemoryMax=2G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
