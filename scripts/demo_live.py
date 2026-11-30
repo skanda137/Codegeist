@@ -64,8 +64,8 @@ def act2(sandbox, url, diff, sha, live: bool) -> None:
         for var in ("TOKEN_FACTORY_MODEL_NANO", "TOKEN_FACTORY_MODEL_SUPER", "TOKEN_FACTORY_MODEL_ULTRA"):
             print(f"  {var:26s} -> {os.getenv(var, '(unset)')}")
 
-        def real_generate(gap, example_tests, attempt=1, prior_failure=None):
-            source = sandbox.read_file(f"{REPO}/{gap.file}")
+        def real_generate(gap, example_tests, attempt=1, prior_failure=None, source=None):
+            source = source if source is not None else sandbox.read_file(f"{REPO}/{gap.file}")
             t0 = time.monotonic()
             c = g.generate_test(gap, example_tests, attempt, prior_failure, source=source)
             print(f"  [{gap}] attempt {attempt}: {c.model_tier_used} wrote a test in {time.monotonic() - t0:.1f}s",
