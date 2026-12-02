@@ -77,11 +77,20 @@ export function recordView(record) {
     tier: verifiedAttempt?.tier ?? null,
     attempts: (record.attempts ?? []).length,
     lastMessage: verifiedAttempt ? verifiedAttempt.verdict.message : last?.verdict?.message ?? null,
-    // Only for a verified test with at least one mutation site on its lines.
-    mutationText: verifiedAttempt && m && m.total > 0
-      ? `kills ${m.killed} of ${m.total} small code changes (survivors can be equivalent mutants)`
-      : null,
+    mutationText: verifiedAttempt ? mutationText(m, record.mutation_skipped) : null,
   };
+}
+
+// Only for a verified test. Timed-out mutants are not in total (mutants.py says why).
+function mutationText(m, skipped) {
+  if (skipped === 'budget') return 'mutation score not measured (time budget)';
+  if (!m) return null;
+  const t = m.timed_out ?? 0;
+  if (m.total > 0) {
+    return `kills ${m.killed} of ${m.total} small code changes (survivors can be equivalent mutants)`
+      + (t ? `; ${t} more timed out, not counted` : '');
+  }
+  return t ? `${t} small code changes timed out, so no mutation score` : null;
 }
 
 export function summary(result) {

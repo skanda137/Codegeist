@@ -66,6 +66,17 @@ test('mutation score reads as small code changes, with the equivalent-mutant cav
   assert.equal(recordView(result.records[1]).mutationText, null);
 });
 
+test('mutation score: budget and timed-out mutants are said plainly', () => {
+  const rec = (over) => recordView({ ...result.records[0], ...over });
+  assert.equal(rec({ mutation: null, mutation_skipped: 'budget' }).mutationText,
+    'mutation score not measured (time budget)');
+  assert.equal(rec({ mutation: { killed: 2, total: 3, timed_out: 1 } }).mutationText,
+    'kills 2 of 3 small code changes (survivors can be equivalent mutants); 1 more timed out, not counted');
+  assert.equal(rec({ mutation: { killed: 0, total: 0, timed_out: 2 } }).mutationText,
+    '2 small code changes timed out, so no mutation score');
+  assert.equal(recordView({ ...result.records[1], mutation_skipped: 'budget' }).mutationText, null);
+});
+
 test('summary and ship status never overclaim', () => {
   assert.equal(summary(result).flagged, 1);
   const done = { status: 'done', repo_full_name: 'acme-team/billing', pr_id: 7, head_sha: 'abc1234', result };

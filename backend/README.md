@@ -47,6 +47,9 @@ backend verify the installation itself. **That is not built.**
 - A job left `running` by a restart becomes `error` with a clear message.
 - Results never contain the server's staging path; the API key is redacted from results and errors.
 - The repository is cloned outside the sandbox; the sandbox keeps no network for test execution.
+- Each verified test gets a mutation score (`VTGA_MUTANTS_PER_GAP`, default 6): at most 20 s per
+  mutant run and 180 s for all of a job's mutant runs. Tests not scored in time get `"mutation": null,
+  "mutation_skipped": "budget"`; timed-out mutants are counted as `timed_out`, not in the score.
 - The state dir (jobs DB, model reply logs) is shown empty inside the sandbox (`cli.py --hide-path`).
   Without this, a PR's own failing test could print other jobs' data into its job error, because
   the sandbox mounts `/` read-only (test: `test_a_hostile_pr_cannot_read_the_state_dir`).
