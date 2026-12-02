@@ -26,6 +26,17 @@ Forge panel polls GET /jobs/{id}?installation_id=...  <-- result JSON (gaps, mis
 
 All but `/healthz` need the `X-VTGA-Secret` header (VERIFIED by tests: wrong or missing -> 401).
 
+## Trust model
+
+The installation id is not chosen by end users. The Forge resolver reads it from the Forge
+invocation context (`context.installContext`, `forge-app/src/index.js`) and sends it with the
+shared secret. The secret is a Forge encrypted variable: it lives only in the Forge function and on
+this server, and never reaches a browser or an end user, so end users cannot call this API
+directly. **If the secret leaks**, a caller can send any installation id and get around the
+per-installation limit; the global daily cap (default 40) is then the real backstop, and the fix is
+to rotate the secret. Forge Remote with Forge Invocation Token (FIT) validation would let the
+backend verify the installation itself. **That is not built.**
+
 ## Rules (each has a test in `backend/tests/test_backend.py`)
 
 - No URL is accepted from a caller. The clone URL is built from a validated full name and only
