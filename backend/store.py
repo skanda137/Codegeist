@@ -147,15 +147,20 @@ class Store:
         job["result"] = json.loads(raw) if raw is not None else None
         return job
 
-    def latest_for_pr(self, installation_id: str, repo_full_name: str, pr_id: int) -> Optional[dict]:
-        """Most recent job for one PR of this installation (the Rovo agent reads this)."""
+    def latest_for_pr(self, repo_full_name: str, pr_id: int, installation_id: Optional[str]) -> Optional[dict]:
+        """Most recent job for one PR. installation_id=None searches every installation: the Rovo
+        agent is a different installation from the Bitbucket panel (public repositories only)."""
         with self._lock:
-            rows = self._db.execute("SELECT id, request_json FROM jobs WHERE installation_id=? "
-                                    "ORDER BY created_at DESC LIMIT 200", (installation_id,)).fetchall()
+            if installation_id is None:
+                rows = self._db.execute("SELECT id, installation_id, request_json FROM jobs "
+                                        "ORDER BY created_at DESC LIMIT 1000").fetchall()
+            else:
+                rows = self._db.execute("SELECT id, installation_id, request_json FROM jobs WHERE installation_id=? "
+                                        "ORDER BY created_at DESC LIMIT 200", (installation_id,)).fetchall()
         for row in rows:
             req = json.loads(row["request_json"])
             if req.get("repo_full_name") == repo_full_name and req.get("pr_id") == pr_id:
-                return self.get(row["id"], installation_id)
+                return self.get(row["id"], row["installation_id"])
         return None
 
     def usage_today(self) -> dict:

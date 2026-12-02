@@ -5,7 +5,8 @@
 Endpoints (all but /healthz need the X-VTGA-Secret header):
     POST /jobs                      start an analysis of one pull request -> 202 {id, status}
     GET  /jobs/{id}?installation_id=   poll a job (visible only to the installation that made it)
-    GET  /prs/latest?installation_id=&repo_full_name=&pr_id=   latest job for a PR (Rovo agent)
+    GET  /prs/latest?installation_id=&repo_full_name=&pr_id=   latest job for a PR (PR panel)
+    GET  /public/prs/latest?repo_full_name=&pr_id=   same, any installation (Rovo agent; public repos only)
     GET  /healthz
 
 Auth: the Forge app's backend function sends a shared secret (a Forge environment variable,
@@ -164,7 +165,18 @@ def create_app(settings: Optional[Settings] = None, stage: StageFn = default_sta
     def latest(installation_id: str = Query(pattern=INSTALLATION_RE),
                repo_full_name: str = Query(pattern=FULL_NAME_RE.pattern),
                pr_id: int = Query(ge=1)) -> dict:
-        job = store.latest_for_pr(installation_id, repo_full_name, pr_id)
+        job = store.latest_for_pr(repo_full_name, pr_id, installation_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="this pull request has not been analysed")
+        return public_view(job)
+
+    @app.get("/public/prs/latest", dependencies=[Depends(require_secret)])
+    def latest_any_installation(repo_full_name: str = Query(pattern=FULL_NAME_RE.pattern),
+                                pr_id: int = Query(ge=1)) -> dict:
+        """For the Rovo agent, which is installed on the Atlassian site, not the Bitbucket workspace.
+        Safe only because the backend accepts public repositories only: the analysis is derived
+        from public code. Remove this endpoint before supporting private repositories."""
+        job = store.latest_for_pr(repo_full_name, pr_id, None)
         if job is None:
             raise HTTPException(status_code=404, detail="this pull request has not been analysed")
         return public_view(job)

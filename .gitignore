@@ -22,3 +22,4 @@ AUDIT_REPORT.md
 !.env.example
 # demo site: locally built case repos
 demo/seed_out/
+node_modules/

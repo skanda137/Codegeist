@@ -1,0 +1,68 @@
+# Verified Test-Gap Agent: Forge app.
+# Before the first deploy:
+#   1. forge register   (replaces app.id below with your own app id)
+#   2. replace vtga-backend.example.com below with your backend's domain (no scheme)
+#   3. forge variables set VTGA_BACKEND_URL https://<that domain>
+#      forge variables set --encrypt VTGA_SHARED_SECRET <the backend's secret>
+modules:
+  bitbucket:repoPullRequestOverviewPanel:
+    - key: vtga-pr-panel
+      title: Verified test gaps
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+  rovo:agent:
+    - key: vtga-ship-check
+      name: Ship check
+      description: Says whether a Bitbucket pull request's new and changed lines are covered by tests that were verified to run them.
+      prompt: |
+        You help a software team decide whether a pull request is tested well enough to ship.
+        When the user names a Bitbucket pull request, call the "get PR test status" action with the
+        repository (workspace/repo-slug) and the pull request number. If either is missing, ask for it.
+        Answer from the action's result only. Quote its counts and the list of still-untested places.
+        Never say a pull request is correct or bug-free: a verified test only proves the changed lines
+        ran and something non-constant was asserted. If the PR has not been analysed, tell the user to
+        open it in Bitbucket and press "Find untested changes" in the "Verified test gaps" panel.
+      conversationStarters:
+        - Is acme-team/billing pull request 7 safe to ship?
+        - Which changed lines in my pull request are still untested?
+      actions:
+        - vtga-get-pr-test-status
+  action:
+    - key: vtga-get-pr-test-status
+      name: Get PR test status
+      function: getPrTestStatus
+      actionVerb: GET
+      description: Returns the latest verified-test analysis of one Bitbucket pull request (counts and still-untested places).
+      inputs:
+        repoFullName:
+          title: Repository
+          type: string
+          required: true
+          description: The Bitbucket repository as workspace/repo-slug, for example acme-team/billing.
+        pullRequestId:
+          title: Pull request number
+          type: integer
+          required: true
+          description: The pull request number shown in Bitbucket.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: getPrTestStatus
+      handler: index.getPrTestStatus
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:repository:bitbucket
+    - read:pullrequest:bitbucket
+  external:
+    fetch:
+      backend:
+        - address: vtga-backend.example.com
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

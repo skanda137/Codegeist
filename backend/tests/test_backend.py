@@ -194,3 +194,12 @@ def test_settings_fail_fast(tmp_path):
         RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path, generator="llm")
     with pytest.raises(ValueError, match="generator"):
         RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path, generator="mock")
+
+
+def test_public_latest_crosses_installations_but_still_needs_the_secret(app_and_client, fixture_repo):
+    _, c = app_and_client
+    job_id = c.post("/jobs", json=body(fixture_repo), headers=H).json()["id"]
+    q = {"repo_full_name": "acme-team/billing", "pr_id": 7}
+    assert c.get("/public/prs/latest", params=q).status_code == 401
+    assert c.get("/public/prs/latest", params=q, headers=H).json()["id"] == job_id
+    assert c.get("/public/prs/latest", params={**q, "pr_id": 99}, headers=H).status_code == 404

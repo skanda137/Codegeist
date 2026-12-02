@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { describeMissingBranch, jobRequest, prFromBitbucket, query, recordView, shipStatus, summary } from '../src/lib.js';
+
+const pr = (over = {}) => ({
+  id: 7, title: 't',
+  source: { repository: { full_name: 'acme-team/billing' }, commit: { hash: 'abcdef123456' } },
+  destination: { repository: { full_name: 'acme-team/billing' } }, ...over,
+});
+
+test('PR from Bitbucket: same-repo PR maps to the backend fields', () => {
+  assert.deepEqual(prFromBitbucket(pr()), { repoFullName: 'acme-team/billing', prId: 7, headSha: 'abcdef123456', title: 't' });
+});
+
+test('PR from a fork is refused with a clear message', () => {
+  assert.throws(() => prFromBitbucket(pr({ source: { repository: { full_name: 'x/fork' }, commit: { hash: 'abcdef1' } } })), /forks/);
+});
+
+test('bad commit or name from Bitbucket is refused', () => {
+  assert.throws(() => prFromBitbucket(pr({ source: { repository: { full_name: 'acme-team/billing' }, commit: { hash: 'HEAD' } } })), /Unexpected/);
+});
+
+test('job request needs an installation and a non-empty diff', () => {
+  const p = prFromBitbucket(pr());
+  assert.throws(() => jobRequest('', p, 'diff'), /installation/);
+  assert.throws(() => jobRequest('ari:x', p, '  '), /empty diff/);
+  assert.deepEqual(Object.keys(jobRequest('ari:x', p, 'd')), ['installation_id', 'repo_full_name', 'pr_id', 'head_sha', 'diff']);
+});
+
+test('query encodes values', () => {
+  assert.equal(query({ a: 'x/y', b: 1 }), 'a=x%2Fy&b=1');
+});
+
+test('missing branch tokens read as sentences', () => {
+  assert.equal(describeMissingBranch('5:8'), 'line 5 → line 8 was never taken');
+  assert.match(describeMissingBranch('5:exit'), /leaving the function/);
+});
+
+const result = {
+  counts: { gaps_found: 2, verified: 1, skipped_budget: 0 },
+  records: [
+    { gap: { file: 'b.py', start_line: 5, end_line: 5, function_context: 'f', reason: 'partial_branch', missing_branches: ['5:8'], label: 'b.py:5' },
+      final_status: 'verified_pass', covered_by: null, attempts: [{ tier: 'nano', code: 'def test_x(): assert f(1) == 2', verdict: { verified: true, message: 'ok' } }] },
+    { gap: { file: 'b.py', start_line: 9, end_line: 11, function_context: '', reason: 'uncovered', missing_branches: [], label: 'b.py:9-11' },
+      final_status: 'exhausted', covered_by: null, attempts: [{ tier: 'ultra', code: 'x', verdict: { verified: false, message: 'AttributeError' } }] },
+  ],
+};
+
+test('record view shows where, why and the verified test', () => {
+  const v = recordView(result.records[0]);
+  assert.equal(v.where, 'b.py, line 5 in f()');
+  assert.equal(v.why, 'line 5 → line 8 was never taken');
+  assert.equal(v.statusText, 'Verified test');
+  assert.equal(v.test, 'def test_x(): assert f(1) == 2');
+  const w = recordView(result.records[1]);
+  assert.equal(w.test, null);
+  assert.equal(w.lastMessage, 'AttributeError');
+});
+
+test('summary and ship status never overclaim', () => {
+  assert.equal(summary(result).flagged, 1);
+  const done = { status: 'done', repo_full_name: 'acme-team/billing', pr_id: 7, head_sha: 'abc1234', result };
+  assert.match(shipStatus(done), /Not safe to call fully tested.*b\.py, lines 9-11/);
+  const clean = { ...done, result: { counts: { gaps_found: 1, verified: 1 }, records: [result.records[0]] } };
+  assert.match(shipStatus(clean), /not proof the code is correct/);
+  assert.match(shipStatus(null), /not been analysed/);
+  assert.match(shipStatus({ ...done, status: 'running' }), /running/);
+});

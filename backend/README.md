@@ -20,7 +20,8 @@ Forge panel polls GET /jobs/{id}?installation_id=...  <-- result JSON (gaps, mis
 |---|---|---|---|
 | POST | `/jobs` | `installation_id`, `repo_full_name` (`workspace/slug`), `pr_id`, `head_sha`, `diff` | 202 `{id, status}`; 429 with the limit reached; 422 on any bad or extra field |
 | GET | `/jobs/{id}` | `installation_id` | status, result (cli.py `--json-output` schema), error. 404 for another installation's job |
-| GET | `/prs/latest` | `installation_id`, `repo_full_name`, `pr_id` | latest job for that PR (used by the Rovo agent action) |
+| GET | `/prs/latest` | `installation_id`, `repo_full_name`, `pr_id` | latest job for that PR (used by the PR panel) |
+| GET | `/public/prs/latest` | `repo_full_name`, `pr_id` | latest job for that PR from any installation (Rovo agent; acceptable only while repos are public-only) |
 | GET | `/healthz` | | `{ok, generator, jobs_today, global_per_day, queued_or_running}` |
 
 All but `/healthz` need the `X-VTGA-Secret` header (VERIFIED by tests: wrong or missing -> 401).
