@@ -1,0 +1,71 @@
+# Offline tests: no secrets, no model calls (every test uses the stub or a fake LLM).
+# Python tests run generated code inside the real bubblewrap sandbox, so bwrap must work here.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12: Ubuntu 24.04's python3, what the VM runs. 3.14: the local development venv.
+        python-version: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bubblewrap
+        run: sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+
+      # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor, and bwrap needs them.
+      # This is a setting of the runner (the VM needs the same line, demo/deploy/README.md); it
+      # changes nothing inside the sandbox. "|| true": the key does not exist on older kernels.
+      - name: Allow unprivileged user namespaces (runner setting)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      # Fails fast with bwrap's own error if user namespaces are still blocked,
+      # instead of ~150 sandbox tests failing one by one.
+      - name: Check that bubblewrap can create a sandbox
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net -- /bin/true
+          echo "bwrap OK"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The venv must live under $HOME: the sandbox hides /tmp, and binds the venv read-only
+      # only when it is under $HOME (files-c/section-a/sandbox_client.py).
+      - name: Install Python dependencies
+        run: |
+          python -m venv "$HOME/venv"
+          "$HOME/venv/bin/pip" install -q -r demo/requirements-dev.txt
+
+      - name: Run tests
+        run: |
+          "$HOME/venv/bin/python" -m pytest -q -p no:cacheprovider files-c eval demo/tests scripts backend
+
+  forge-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: forge-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"   # manifest.yml runtime: nodejs22.x
+
+      # --ignore-scripts: the tests need no install scripts (iframe-resizer's postinstall stays unapproved).
+      - run: npm ci --ignore-scripts
+      - run: npm test
