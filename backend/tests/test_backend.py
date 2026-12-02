@@ -3,6 +3,7 @@
 local clone of the billing fixture repo."""
 import io
 import json
+import os
 import subprocess
 import sys
 import time
@@ -144,6 +145,22 @@ def test_small_repo_is_cloned_after_the_size_check(monkeypatch, tmp_path):
                         calls.append(args[0]) or subprocess.CompletedProcess(args, 0, "", ""))
     runner.default_stage("acme-team/billing", "abc1234", tmp_path / "repo")
     assert calls == ["clone", "checkout"]
+
+
+# -------------------------------------------------------------- llm log ----
+
+def test_llm_log_lives_under_the_state_dir_and_old_files_are_purged(tmp_path):
+    settings = make_settings(tmp_path)
+    log_dir = Path(settings.db_path).parent / "llm-log"
+    log_dir.mkdir(parents=True)
+    old, fresh = log_dir / "llm-2026-01-01.jsonl", log_dir / "llm-2026-12-01.jsonl"
+    old.write_text("{}\n")
+    fresh.write_text("{}\n")
+    fifteen_days_ago = time.time() - 15 * 86400
+    os.utime(old, (fifteen_days_ago, fifteen_days_ago))
+    create_app(settings, start_worker=False)
+    assert not old.exists() and fresh.exists()
+    assert runner.child_env(settings.runner)["VTGA_LLM_LOG_DIR"] == str(log_dir)
 
 
 # ----------------------------------------------------------- end to end ----
