@@ -1,0 +1,70 @@
+# Backend for the Forge app
+
+Status tags: **VERIFIED** = run in a test. **INFERRED** = follows from code or docs, not run.
+
+The Forge app cannot run pytest, coverage.py or bubblewrap (Forge functions are Node.js with a
+25 s limit), so it sends each analysis here. This service queues the job, clones the public
+Bitbucket repository on the host, and runs `files-c/section-c/cli.py`, which does all repository
+and test execution inside the bubblewrap sandbox.
+
+```
+Forge resolver --(HTTPS, X-VTGA-Secret)--> POST /jobs --> SQLite queue --> worker (one at a time)
+                                                         --> git clone bitbucket.org/<full_name> (host)
+                                                         --> cli.py --generator llm (sandboxed tests)
+Forge panel polls GET /jobs/{id}?installation_id=...  <-- result JSON (gaps, missing branches, tests)
+```
+
+## API
+
+| Method | Path | Body / query | Returns |
+|---|---|---|---|
+| POST | `/jobs` | `installation_id`, `repo_full_name` (`workspace/slug`), `pr_id`, `head_sha`, `diff` | 202 `{id, status}`; 429 with the limit reached; 422 on any bad or extra field |
+| GET | `/jobs/{id}` | `installation_id` | status, result (cli.py `--json-output` schema), error. 404 for another installation's job |
+| GET | `/prs/latest` | `installation_id`, `repo_full_name`, `pr_id` | latest job for that PR (used by the Rovo agent action) |
+| GET | `/healthz` | | `{ok, generator, jobs_today, global_per_day, queued_or_running}` |
+
+All but `/healthz` need the `X-VTGA-Secret` header (VERIFIED by tests: wrong or missing -> 401).
+
+## Rules (each has a test in `backend/tests/test_backend.py`)
+
+- No URL is accepted from a caller. The clone URL is built from a validated full name and only
+  for `https://bitbucket.org` (SSRF). `head_sha` must be hex, so no ref can start with `-`.
+- Limits are checked atomically when a job is accepted and are stored in SQLite, so a restart
+  does not reset them: per installation per UTC day (default 5), global per UTC day (default 40),
+  queued + running at most 10. One job runs at a time.
+- A job left `running` by a restart becomes `error` with a clear message.
+- Results never contain the server's staging path; the API key is redacted from results and errors.
+- The repository is cloned outside the sandbox; the sandbox keeps no network for test execution.
+- Repos over 200 MB after checkout and clones over 120 s are refused. PRs from forks are refused
+  (the head commit is not in the target repository's clone) - known limit.
+
+## Run locally (WSL, no key, no model calls)
+
+```bash
+export VTGA_SHARED_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+export VTGA_GENERATOR=stub VTGA_DB=$HOME/vtga-backend/jobs.sqlite3 VTGA_RUNS_DIR=$HOME/vtga-backend/runs
+$PY -m uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8100
+curl -s localhost:8100/healthz
+```
+
+`stub` only has canned tests for the billing fixture; any real repository needs `VTGA_GENERATOR=llm`
+and the `TOKEN_FACTORY_*` variables (load them without printing: see PROJECT_CONTEXT section 11).
+
+## Expose it to Forge (INFERRED, not run yet)
+
+Development: `cloudflared tunnel --url http://127.0.0.1:8100` gives a temporary
+`https://<random>.trycloudflare.com` URL. Forge egress must list that exact domain in
+`forge-app/manifest.yml` (`permissions.external.fetch.backend`), and the URL changes on every run,
+so use a named tunnel on your own domain for anything longer than an afternoon.
+
+Judging window (Dec 22 to Feb 3): the VM, with `backend/deploy/vtga-backend.service` and
+`demo/deploy/README.md` steps 1-3 and 6b. Run `check_isolation.py` as `vtga` before the first start.
+
+## Tests
+
+```bash
+$PY -m pytest -q -p no:cacheprovider backend
+```
+
+The end-to-end tests run the real cli.py in the real bwrap sandbox with `--generator stub`; only the
+Bitbucket clone is replaced with a local clone of the billing fixture.

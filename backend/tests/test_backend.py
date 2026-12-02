@@ -1,0 +1,196 @@
+"""Backend API tests. The end-to-end tests run the real cli.py in the real bwrap sandbox with
+--generator stub (no network, no model calls); only the Bitbucket clone is replaced by a
+local clone of the billing fixture repo."""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+# backend (and the demo package it imports) first: files-c/section-a has a module named demo.py
+# that shadows the demo package once section-a is on sys.path.
+from backend import bitbucket  # noqa: E402
+from backend.app import Settings, create_app  # noqa: E402
+from backend.runner import RunnerConfig  # noqa: E402
+from backend.store import Limits, Store  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "files-c" / "section-c"))
+from demo_pipeline import build_fixture_repo  # noqa: E402
+
+SECRET = "s" * 40
+INST = "ari:cloud:ecosystem::installation/11111111-2222-3333-4444-555555555555"
+OTHER = "ari:cloud:ecosystem::installation/99999999-2222-3333-4444-555555555555"
+
+
+@pytest.fixture(scope="module")
+def fixture_repo(tmp_path_factory):
+    d = tmp_path_factory.mktemp("billing")
+    url, diff, sha = build_fixture_repo(d)
+    return url, diff, sha
+
+
+def make_settings(tmp_path, limits=Limits()):
+    runner = RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path / "runs", generator="stub")
+    return Settings(SECRET, str(tmp_path / "db" / "jobs.sqlite3"), limits, runner)
+
+
+def local_stage(src):
+    def stage(full_name, head_sha, dest):
+        subprocess.run(["git", "clone", "--quiet", "--local", src, str(dest)], check=True)
+        subprocess.run(["git", "checkout", "--quiet", head_sha], cwd=dest, check=True)
+    return stage
+
+
+@pytest.fixture
+def app_and_client(tmp_path, fixture_repo):
+    app = create_app(make_settings(tmp_path), stage=local_stage(fixture_repo[0]), start_worker=False)
+    return app, TestClient(app)
+
+
+def body(fixture_repo, **over):
+    _, diff, sha = fixture_repo
+    b = {"installation_id": INST, "repo_full_name": "acme-team/billing", "pr_id": 7, "head_sha": sha, "diff": diff}
+    b.update(over)
+    return b
+
+
+H = {"X-VTGA-Secret": SECRET}
+
+
+# ---------------------------------------------------------------- auth ----
+
+def test_missing_or_wrong_secret_is_401_and_creates_nothing(app_and_client, fixture_repo):
+    app, c = app_and_client
+    assert c.post("/jobs", json=body(fixture_repo)).status_code == 401
+    assert c.post("/jobs", json=body(fixture_repo), headers={"X-VTGA-Secret": "x" * 40}).status_code == 401
+    assert app.state.store.usage_today()["jobs_today"] == 0
+
+
+# ---------------------------------------------------------- validation ----
+
+@pytest.mark.parametrize("over", [
+    {"repo_url": "https://evil.example/r.git"},
+    {"repo_full_name": "../etc/passwd"},
+    {"repo_full_name": "evil.example:80/x"},
+    {"repo_full_name": "a/b/c"},
+    {"repo_full_name": "-rf/x"},
+    {"head_sha": "HEAD; rm -rf /"},
+    {"head_sha": "--upload-pack=x"},
+    {"pr_id": 0},
+    {"installation_id": "x y"},
+    {"diff": ""},
+])
+def test_bad_fields_are_rejected_before_any_logic(app_and_client, fixture_repo, over):
+    app, c = app_and_client
+    assert c.post("/jobs", json=body(fixture_repo, **over), headers=H).status_code == 422
+    assert app.state.store.usage_today()["jobs_today"] == 0
+
+
+def test_clone_url_is_built_only_for_bitbucket():
+    assert bitbucket.clone_url("acme-team/billing") == "https://bitbucket.org/acme-team/billing.git"
+    for bad in ("../x", "a/../b", "evil.com/x/y", "x", "a/b c", "-x/y"):
+        with pytest.raises(ValueError):
+            bitbucket.clone_url(bad)
+
+
+# ----------------------------------------------------------- end to end ----
+
+def test_job_runs_in_the_sandbox_and_reports_missing_branches(app_and_client, fixture_repo):
+    app, c = app_and_client
+    r = c.post("/jobs", json=body(fixture_repo), headers=H)
+    assert r.status_code == 202 and r.json()["status"] == "queued"
+    job_id = r.json()["id"]
+    assert app.state.worker.run_once() is True
+    job = c.get(f"/jobs/{job_id}", params={"installation_id": INST}, headers=H).json()
+    assert job["status"] == "done", job["error"]
+    res = job["result"]
+    assert res["repo"] == "acme-team/billing"
+    assert res["counts"]["gaps_found"] == 3 and res["counts"]["verified"] == 3
+    partial = [rec for rec in res["records"] if rec["gap"]["reason"] == "partial_branch"]
+    assert partial[0]["gap"]["missing_branches"] == ["5:8"]
+    assert "/runs/" not in str(res) and "pr_repo" not in str(res), "no server paths in the result"
+
+
+def test_a_job_is_invisible_to_other_installations(app_and_client, fixture_repo):
+    _, c = app_and_client
+    job_id = c.post("/jobs", json=body(fixture_repo), headers=H).json()["id"]
+    assert c.get(f"/jobs/{job_id}", params={"installation_id": OTHER}, headers=H).status_code == 404
+    assert c.get(f"/jobs/{job_id}", params={"installation_id": INST}, headers=H).status_code == 200
+
+
+def test_latest_for_pr_returns_the_newest_job(app_and_client, fixture_repo):
+    app, c = app_and_client
+    c.post("/jobs", json=body(fixture_repo), headers=H)
+    second = c.post("/jobs", json=body(fixture_repo), headers=H).json()["id"]
+    q = {"installation_id": INST, "repo_full_name": "acme-team/billing", "pr_id": 7}
+    assert c.get("/prs/latest", params=q, headers=H).json()["id"] == second
+    assert c.get("/prs/latest", params={**q, "pr_id": 8}, headers=H).status_code == 404
+
+
+def test_stage_failure_ends_the_job_with_a_safe_message(tmp_path, fixture_repo):
+    def failing_stage(full_name, head_sha, dest):
+        raise bitbucket.StageError("could not clone the repository (is it public?)")
+    app = create_app(make_settings(tmp_path), stage=failing_stage, start_worker=False)
+    c = TestClient(app)
+    job_id = c.post("/jobs", json=body(fixture_repo), headers=H).json()["id"]
+    app.state.worker.run_once()
+    job = c.get(f"/jobs/{job_id}", params={"installation_id": INST}, headers=H).json()
+    assert job["status"] == "error" and "is it public" in job["error"]
+
+
+# -------------------------------------------------------------- limits ----
+
+def test_limits_survive_a_restart(tmp_path, fixture_repo):
+    limits = Limits(per_installation_per_day=2, global_per_day=3, max_queued=10)
+    stage = local_stage(fixture_repo[0])
+    c = TestClient(create_app(make_settings(tmp_path, limits), stage=stage, start_worker=False))
+    assert [c.post("/jobs", json=body(fixture_repo), headers=H).status_code for _ in range(3)] == [202, 202, 429]
+    # restart: a new app on the same database keeps today's counts
+    c2 = TestClient(create_app(make_settings(tmp_path, limits), stage=stage, start_worker=False))
+    assert c2.post("/jobs", json=body(fixture_repo), headers=H).status_code == 429
+    assert c2.post("/jobs", json=body(fixture_repo, installation_id=OTHER), headers=H).status_code == 202
+    r = c2.post("/jobs", json=body(fixture_repo, installation_id=OTHER), headers=H)
+    assert r.status_code == 429 and "service's daily limit" in r.json()["detail"]
+
+
+def test_queue_cap(tmp_path, fixture_repo):
+    limits = Limits(per_installation_per_day=50, global_per_day=50, max_queued=2)
+    c = TestClient(create_app(make_settings(tmp_path, limits), stage=local_stage(fixture_repo[0]), start_worker=False))
+    assert [c.post("/jobs", json=body(fixture_repo), headers=H).status_code for _ in range(3)] == [202, 202, 429]
+
+
+def test_limits_reset_on_the_next_utc_day(tmp_path):
+    now = [1_800_000_000.0]
+    s = Store(str(tmp_path / "j.sqlite3"), Limits(per_installation_per_day=1), clock=lambda: now[0])
+    s.enqueue(INST, {"repo_full_name": "a/b", "pr_id": 1})
+    s.finish(s.claim_next()["id"], "done", {}, None)
+    with pytest.raises(Exception, match="daily limit"):
+        s.enqueue(INST, {"repo_full_name": "a/b", "pr_id": 1})
+    now[0] += 86_400
+    s.enqueue(INST, {"repo_full_name": "a/b", "pr_id": 1})
+
+
+def test_restart_marks_running_jobs_as_errors(tmp_path):
+    path = str(tmp_path / "j.sqlite3")
+    s = Store(path, Limits())
+    job_id = s.enqueue(INST, {"repo_full_name": "a/b", "pr_id": 1})
+    s.claim_next()
+    assert Store(path, Limits()).fail_interrupted() == 1
+    job = Store(path, Limits()).get(job_id, INST)
+    assert job["status"] == "error" and "restarted" in job["error"]
+
+
+# ------------------------------------------------------------ settings ----
+
+def test_settings_fail_fast(tmp_path):
+    runner = RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path, generator="stub")
+    with pytest.raises(ValueError, match="32"):
+        Settings("short", str(tmp_path / "d"), Limits(), runner)
+    with pytest.raises(ValueError, match="TOKEN_FACTORY_API_KEY"):
+        RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path, generator="llm")
+    with pytest.raises(ValueError, match="generator"):
+        RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path, generator="mock")

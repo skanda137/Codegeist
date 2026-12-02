@@ -1,0 +1,43 @@
+# Install: sudo cp backend/deploy/vtga-backend.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Same layout and service user as demo/deploy/README.md (steps 1-3 and 6b apply unchanged).
+[Unit]
+Description=Verified Test-Gap Agent backend for the Forge app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vtga
+Group=vtga
+WorkingDirectory=/home/vtga/vtga
+
+# VTGA_SHARED_SECRET, VTGA_GENERATOR=llm and TOKEN_FACTORY_* live in /etc/vtga-backend.env,
+# owner root:root, mode 0600 (read by systemd as root before dropping to vtga; generated tests
+# running as vtga cannot open it). Run demo/deploy/check_isolation.py as vtga before first start.
+EnvironmentFile=/etc/vtga-backend.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=VTGA_DB=/var/lib/vtga/jobs.sqlite3
+Environment=VTGA_RUNS_DIR=/tmp/vtga-backend-runs
+# Job store and daily counters survive restarts here.
+StateDirectory=vtga
+
+# Listens on localhost only: the Cloudflare Tunnel (or another TLS reverse proxy) is the only way in.
+ExecStart=/home/vtga/venv/bin/uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8100
+Restart=on-failure
+RestartSec=3
+
+# Hardening as in demo/deploy/vtga-demo.service. Not set: RestrictNamespaces, PrivateUsers,
+# MemoryDenyWriteExecute, SystemCallFilter (bubblewrap needs user namespaces).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/var/lib/vtga
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+MemoryMax=2G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
