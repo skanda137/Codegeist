@@ -37,9 +37,17 @@ sudo -u vtga -H bash -c '
 ```
 
 All three lines must print. If the last one fails with `setting up uid map: Permission denied` on Ubuntu 24.04,
-the AppArmor restriction on user namespaces is the likely cause (INFERRED). Either install an AppArmor profile that
-allows `/usr/bin/bwrap`, or set `kernel.apparmor_restrict_unprivileged_userns=0` (weakens the host; your call).
-If it still fails, **stop**: the live path must not be offered without the sandbox. `cli.py` has no unsandboxed
+the AppArmor restriction on user namespaces is the likely cause (INFERRED). Decided: lift it on the VM, the same
+line the CI workflow runs (`.github/workflows/tests.yml`), and keep it across reboots:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/60-vtga-userns.conf
+```
+
+This is a host setting: it lets any local user create user namespaces (a larger kernel attack surface for local
+users), and changes nothing inside the sandbox. The narrower alternative is an AppArmor profile that allows only
+`/usr/bin/bwrap`. Then rerun the three checks above. If it still fails, **stop**: the live path must not be offered without the sandbox. `cli.py` has no unsandboxed
 mode, so a live run would fail rather than run unsandboxed (INFERRED from the code).
 
 ## 3. Code and venv (venv under the service user's home)
