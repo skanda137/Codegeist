@@ -39,6 +39,10 @@ have to live in WSL. The Python backend stays in WSL. (INFERRED, medium: no doc 
      workspace A: the test is whether a stranger can install.
 3. Workspace A needs a **public demo repo with at least one open PR**, so the panel has a
    page to appear on.
+4. **Workspace B needs its own repo with an open PR too**, before the link install. Import the
+   demo repo into workspace B and open a PR there. The panel can only appear on PRs in the
+   workspace where the app is installed, so without a PR in B a working install shows nothing
+   and looks like a fail. (INFERRED, high: modules render in the installing workspace.)
 
 ## 2. Install the Forge CLI and log in
 
@@ -142,7 +146,7 @@ https://developer.atlassian.com/platform/forge/cli-reference/install/
    private or incognito window.
 2. They choose **their own** team workspace B. They must be an admin of it (VERIFIED:
    distribute-your-apps page says installers must be admins of the target site).
-3. They open any PR in a repo in workspace B and look for the panel.
+3. They open the PR prepared in step 1.4 (a repo in workspace B) and look for the panel.
 4. Record: screenshots of each screen, any error text verbatim, and the time taken.
 
 ## 7. Rovo demo site (Jira + Rovo; Bitbucket not included)
