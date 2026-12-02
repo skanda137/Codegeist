@@ -57,6 +57,15 @@ test('record view shows where, why and the verified test', () => {
   assert.equal(w.lastMessage, 'AttributeError');
 });
 
+test('mutation score reads as small code changes, with the equivalent-mutant caveat', () => {
+  const withScore = (mutation) => recordView({ ...result.records[0], mutation });
+  assert.equal(withScore({ killed: 4, total: 6 }).mutationText,
+    'kills 4 of 6 small code changes (survivors can be equivalent mutants)');
+  assert.equal(withScore({ killed: 0, total: 0 }).mutationText, null);
+  assert.equal(withScore(null).mutationText, null);
+  assert.equal(recordView(result.records[1]).mutationText, null);
+});
+
 test('summary and ship status never overclaim', () => {
   assert.equal(summary(result).flagged, 1);
   const done = { status: 'done', repo_full_name: 'acme-team/billing', pr_id: 7, head_sha: 'abc1234', result };

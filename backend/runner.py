@@ -32,6 +32,7 @@ class RunnerConfig:
     python: str = sys.executable
     max_attempts: int = 3
     max_gaps: int = 5                   # gaps that may call the model, per job
+    mutants_per_gap: int = 6            # mutation score per verified test (cli.py --mutants); 0 = off
     job_timeout: int = 600
     api_key: Optional[str] = field(default=None, repr=False)
     passthrough_env: dict = field(default_factory=dict, repr=False)
@@ -68,6 +69,7 @@ def build_argv(cfg: RunnerConfig, workdir: Path, staged: Path, head_sha: str) ->
     return [cfg.python, str(cfg.cli_path),
             "--repo-url", str(staged), "--ref", head_sha, "--diff-file", str(workdir / "pr.diff"),
             "--max-attempts", str(cfg.max_attempts), "--max-gaps", str(cfg.max_gaps),
+            "--mutants", str(cfg.mutants_per_gap),
             "--generator", cfg.generator,
             "--sandbox-cwd", str(workdir / "sbx"), "--output", str(workdir / "report.md"),
             "--json-output", str(workdir / "result.json")]

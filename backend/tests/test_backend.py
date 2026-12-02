@@ -161,6 +161,8 @@ def test_job_runs_in_the_sandbox_and_reports_missing_branches(app_and_client, fi
     assert res["counts"]["gaps_found"] == 3 and res["counts"]["verified"] == 3
     partial = [rec for rec in res["records"] if rec["gap"]["reason"] == "partial_branch"]
     assert partial[0]["gap"]["missing_branches"] == ["5:8"]
+    # Mutation score per verified test (default 6 mutants); the billing gap has one mutation site.
+    assert partial[0]["mutation"] == {"killed": 1, "total": 1}
     assert "/runs/" not in str(res) and "pr_repo" not in str(res), "no server paths in the result"
 
 

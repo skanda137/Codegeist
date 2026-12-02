@@ -66,6 +66,7 @@ export function recordView(record) {
   const status = STATUS[record.final_status] ?? { text: record.final_status, appearance: 'default' };
   const verifiedAttempt = (record.attempts ?? []).find((a) => a.verdict?.verified);
   const last = (record.attempts ?? []).at(-1);
+  const m = record.mutation;
   return {
     where,
     why,
@@ -76,6 +77,10 @@ export function recordView(record) {
     tier: verifiedAttempt?.tier ?? null,
     attempts: (record.attempts ?? []).length,
     lastMessage: verifiedAttempt ? verifiedAttempt.verdict.message : last?.verdict?.message ?? null,
+    // Only for a verified test with at least one mutation site on its lines.
+    mutationText: verifiedAttempt && m && m.total > 0
+      ? `kills ${m.killed} of ${m.total} small code changes (survivors can be equivalent mutants)`
+      : null,
   };
 }
 

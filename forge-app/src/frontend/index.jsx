@@ -29,6 +29,7 @@ const Gap = ({ record }) => {
                 {open ? 'Hide test' : 'Show verified test'}
               </Button>
               {v.tier && <Text>written by {v.tier}, {v.attempts} attempt(s)</Text>}
+              {v.mutationText && <Text>{v.mutationText}</Text>}
             </Inline>
             {open && <CodeBlock language="python" text={v.test} showLineNumbers />}
           </Stack>

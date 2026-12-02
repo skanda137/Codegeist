@@ -20,6 +20,7 @@ Environment:
     VTGA_DB              SQLite path (default /var/lib/vtga/jobs.sqlite3)
     VTGA_RUNS_DIR        per-job scratch dirs (default /tmp/vtga-backend-runs)
     VTGA_PER_INSTALLATION_PER_DAY, VTGA_GLOBAL_PER_DAY, VTGA_MAX_QUEUED, VTGA_MAX_GAPS
+    VTGA_MUTANTS_PER_GAP mutants per verified test for its mutation score (default 6, 0 = off)
     TOKEN_FACTORY_*      for VTGA_GENERATOR=llm
 """
 
@@ -77,6 +78,7 @@ class Settings:
             runs_dir=Path(env.get("VTGA_RUNS_DIR", "/tmp/vtga-backend-runs")),
             generator=env["VTGA_GENERATOR"],
             max_gaps=int(env.get("VTGA_MAX_GAPS", "5")),
+            mutants_per_gap=int(env.get("VTGA_MUTANTS_PER_GAP", "6")),
             api_key=env.get(KEY_ENV) or None,
             passthrough_env={k: v for k, v in env.items() if k.startswith("TOKEN_FACTORY_") and k != KEY_ENV},
         )
