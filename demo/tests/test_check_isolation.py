@@ -15,11 +15,12 @@ import check_isolation  # noqa: E402
 CANARY = "vtga-canary-test-0123456789"
 
 
-def unsandboxed_probe(tmp_path, key_file):
+def unsandboxed_probe(tmp_path, key_file, state_dir="/nonexistent-vtga-state"):
     """The same probe, run directly (no bwrap) from a parent whose environ holds the canary."""
     probe = tmp_path / "probe.py"
     probe.write_text(check_isolation.PROBE)
-    r = subprocess.run([sys.executable, str(probe), CANARY, str(key_file)], capture_output=True, text=True,
+    r = subprocess.run([sys.executable, str(probe), CANARY, str(key_file), str(state_dir)],
+                       capture_output=True, text=True,
                        env={**os.environ, "TOKEN_FACTORY_API_KEY": CANARY}, check=True)
     return json.loads(r.stdout)
 
@@ -31,6 +32,11 @@ def test_probe_detects_every_leak_without_the_sandbox(tmp_path):
     assert not res["a"]["ok"] and "TOKEN_FACTORY_API_KEY" in res["a"]["detail"]
     assert not res["b"]["ok"] and "/proc/" in res["b"]["detail"]
     assert not res["c"]["ok"] and "readable" in res["c"]["detail"]
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "jobs.sqlite3").write_text("x")
+    res = unsandboxed_probe(tmp_path, key_file, state)
+    assert not res["d"]["ok"] and "jobs.sqlite3" in res["d"]["detail"]
 
 
 def test_unreadable_key_file_passes(tmp_path):
@@ -46,4 +52,20 @@ def test_script_passes_through_our_sandbox():
     r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
     lines = r.stdout.strip().splitlines()
-    assert [ln.split()[0] for ln in lines] == ["PASS", "PASS", "PASS"], r.stdout
+    assert [ln.split()[0] for ln in lines] == ["PASS", "PASS", "PASS", "PASS"], r.stdout
+
+
+def test_script_hides_a_real_state_dir():
+    """(d) with a state dir that exists and holds a canary (default /var/lib/vtga may not exist here)."""
+    import shutil
+    import tempfile
+    state = Path(tempfile.mkdtemp(prefix="vtga-state-", dir="/var/tmp"))  # not under /tmp or $HOME
+    try:
+        (state / "jobs.sqlite3").write_text("CANARY-STATE")
+        (state / "llm-log").mkdir()
+        r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "VTGA_DB": str(state / "jobs.sqlite3")})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert f"PASS (d) state dir {state}: {state} shows nothing" in r.stdout, r.stdout
+    finally:
+        shutil.rmtree(state)

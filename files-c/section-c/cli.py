@@ -149,6 +149,9 @@ def main() -> None:
                              "stub: offline canned tests, demos/tests only")
     parser.add_argument("--sandbox-cwd", default="/tmp/_pipeline_sandbox",
                         help="bwrap sandbox working dir, the only path that persists between commands")
+    parser.add_argument("--hide-path", action="append", default=[], metavar="DIR",
+                        help="host directory to show empty inside the sandbox (repeatable), "
+                             "e.g. the backend's state dir")
     parser.add_argument("--repo-path", default="checked_out_repo",
                         help="where the repo is cloned inside the sandbox (relative to --sandbox-cwd)")
     parser.add_argument("--install-deps", action="store_true",
@@ -176,7 +179,7 @@ def main() -> None:
     os.makedirs(args.sandbox_cwd, exist_ok=True)
     # A local repo path must be visible read-only inside bwrap for git clone.
     ro_paths = [args.repo_url] if args.repo_url and os.path.isdir(args.repo_url) else []
-    sandbox = LocalSandboxClient(cwd=args.sandbox_cwd, ro_paths=ro_paths)
+    sandbox = LocalSandboxClient(cwd=args.sandbox_cwd, ro_paths=ro_paths, hidden_paths=args.hide_path)
 
     fetch_ref = None
     if args.pr_url:

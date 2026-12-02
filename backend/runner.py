@@ -36,6 +36,7 @@ class RunnerConfig:
     job_timeout: int = 600
     api_key: Optional[str] = field(default=None, repr=False)
     passthrough_env: dict = field(default_factory=dict, repr=False)
+    hidden_paths: list = field(default_factory=list)  # shown empty in the sandbox (cli.py --hide-path); set by create_app
     llm_log_dir: Optional[Path] = None  # raw model replies (generator.py VTGA_LLM_LOG_DIR); set by create_app
 
     def __post_init__(self):
@@ -74,6 +75,7 @@ def build_argv(cfg: RunnerConfig, workdir: Path, staged: Path, head_sha: str) ->
             "--max-attempts", str(cfg.max_attempts), "--max-gaps", str(cfg.max_gaps),
             "--mutants", str(cfg.mutants_per_gap),
             "--generator", cfg.generator,
+            *[a for p in cfg.hidden_paths for a in ("--hide-path", str(p))],
             "--sandbox-cwd", str(workdir / "sbx"), "--output", str(workdir / "report.md"),
             "--json-output", str(workdir / "result.json")]
 

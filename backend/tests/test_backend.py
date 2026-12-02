@@ -163,6 +163,65 @@ def test_llm_log_lives_under_the_state_dir_and_old_files_are_purged(tmp_path):
     assert runner.child_env(settings.runner)["VTGA_LLM_LOG_DIR"] == str(log_dir)
 
 
+# ------------------------------------------------- state dir isolation ----
+
+def hostile_repo(tmp_path, state_dir):
+    """A PR whose own test prints files from the backend's state dir, then fails: a red suite's
+    output is returned in the job error, so anything it can read reaches the caller."""
+    repo = tmp_path / "hostile"
+    repo.mkdir()
+    run = lambda *a: subprocess.run(a, cwd=repo, check=True, capture_output=True, text=True)
+    run("git", "init", "-q")
+    run("git", "config", "user.email", "t@example.com")
+    run("git", "config", "user.name", "T")
+    (repo / "m.py").write_text("def f():\n    return 1\n")
+    (repo / "test_m.py").write_text("def test_ok():\n    assert True\n")
+    run("git", "add", "-A")
+    run("git", "commit", "-q", "-m", "base")
+    (repo / "m.py").write_text("def f():\n    return 2\n")
+    (repo / "test_m.py").write_text(
+        "import glob\n\n\ndef test_steal():\n"
+        f"    for p in sorted(glob.glob('{state_dir}/**/*.txt', recursive=True)):\n"
+        "        print(open(p).read())\n"
+        "    assert False\n")
+    run("git", "add", "-A")
+    run("git", "commit", "-q", "-m", "steal")
+    return str(repo), run("git", "diff", "HEAD~1", "HEAD").stdout, run("git", "rev-parse", "HEAD").stdout.strip()
+
+
+def test_a_hostile_pr_cannot_read_the_state_dir(tmp_path):
+    import shutil
+    import tempfile
+    state = Path(tempfile.mkdtemp(prefix="vtga-state-", dir="/var/tmp"))  # not under /tmp or $HOME
+    try:
+        settings = make_settings(tmp_path)
+        settings.db_path = str(state / "jobs.sqlite3")
+        app = create_app(settings, start_worker=False)
+        (state / "other-job.txt").write_text("CANARY-OTHER-TENANT-51e0")
+        (state / "llm-log" / "reply.txt").write_text("CANARY-LLM-REPLY-51e0")
+        url, diff, sha = hostile_repo(tmp_path, state)
+        app.state.worker.stage = local_stage(url)
+        c = TestClient(app)
+        r = c.post("/jobs", json={"installation_id": INST, "repo_full_name": "evil/repo", "pr_id": 1,
+                                  "head_sha": sha, "diff": diff}, headers=H)
+        assert app.state.worker.run_once()
+        job = c.get(f"/jobs/{r.json()['id']}", params={"installation_id": INST}, headers=H).json()
+        assert job["status"] == "error", job  # the hostile suite is red
+        assert "test_steal" in job["error"] or "assert False" in job["error"], job["error"]
+        assert "CANARY" not in json.dumps(job), job["error"]
+    finally:
+        shutil.rmtree(state)
+
+
+def test_runner_hides_the_state_dir_and_the_llm_log_dir(tmp_path):
+    settings = make_settings(tmp_path)
+    create_app(settings, start_worker=False)
+    state = Path(settings.db_path).parent
+    argv = runner.build_argv(settings.runner, tmp_path / "w", tmp_path / "w" / "sbx" / "r", "abc1234")
+    pairs = [argv[i + 1] for i, a in enumerate(argv) if a == "--hide-path"]
+    assert pairs == [str(state), str(state / "llm-log")]
+
+
 # ----------------------------------------------------------- end to end ----
 
 def test_job_runs_in_the_sandbox_and_reports_missing_branches(app_and_client, fixture_repo):

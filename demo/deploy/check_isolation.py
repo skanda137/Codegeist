@@ -8,6 +8,9 @@ then runs a probe through LocalSandboxClient, the sandbox every generated test r
   (a) the probe's os.environ: no TOKEN_FACTORY_* name, and no value equal to the canary
   (b) every /proc/*/environ the probe can read: none contains the canary
   (c) /etc/vtga-demo.env, the service's key file: the probe cannot open it
+  (d) the backend's state dir (parent of VTGA_DB, default /var/lib/vtga: jobs DB and model
+      reply logs): nothing in it is visible to the probe. The sandbox here hides it the way
+      the backend does (hidden_paths = state dir and its llm-log)
 Prints PASS or FAIL for each and exits 1 on any FAIL. Makes no network or model calls.
 """
 
@@ -28,6 +31,7 @@ from sandbox_client import LocalSandboxClient  # noqa: E402
 KEY_ENV = "TOKEN_FACTORY_API_KEY"
 KEY_FILE = "/etc/vtga-demo.env"
 CHILD_FLAG = "_VTGA_ISOLATION_CHILD"
+STATE_DIR = Path(os.environ.get("VTGA_DB", "/var/lib/vtga/jobs.sqlite3")).parent  # as backend/app.py
 
 PROBE = r'''
 import glob, json, os, sys
@@ -52,16 +56,23 @@ except FileNotFoundError:
     out["c"] = {"ok": True, "detail": f"{sys.argv[2]} does not exist (as seen from inside the sandbox)"}
 except PermissionError:
     out["c"] = {"ok": True, "detail": f"{sys.argv[2]}: permission denied"}
+try:
+    seen = sorted(os.listdir(sys.argv[3]))
+except FileNotFoundError:
+    seen = []
+except PermissionError:
+    seen = []
+out["d"] = {"ok": not seen, "detail": f"{sys.argv[3]} shows {seen}" if seen else f"{sys.argv[3]} shows nothing"}
 print(json.dumps(out))
 '''
 
 
 def run_checks(canary: str) -> dict:
-    """The probe's results, keyed a/b/c. Runs inside a fresh sandbox workdir."""
+    """The probe's results, keyed a/b/c/d. Runs inside a fresh sandbox workdir."""
     with tempfile.TemporaryDirectory(prefix="vtga-isolation-") as work:
-        sb = LocalSandboxClient(cwd=work)
+        sb = LocalSandboxClient(cwd=work, hidden_paths=[str(STATE_DIR), str(STATE_DIR / "llm-log")])
         sb.write_file("probe.py", PROBE)
-        r = sb.run(f"{sys.executable} probe.py {canary} {KEY_FILE}")
+        r = sb.run(f"{sys.executable} probe.py {canary} {KEY_FILE} {STATE_DIR}")
         if not r.ok:
             raise RuntimeError(f"probe did not run in the sandbox:\n{r.stderr[-2000:]}")
         return json.loads(r.stdout.strip().splitlines()[-1])
@@ -79,8 +90,11 @@ def main() -> int:
         print("FAIL control: the canary is not in /proc/self/environ, so (b) would be vacuous")
         return 1
     results = run_checks(canary)
-    names = {"a": "(a) sandbox os.environ", "b": "(b) /proc/*/environ", "c": f"(c) open {KEY_FILE}"}
-    for k in "abc":
+    if not STATE_DIR.is_dir():
+        results["d"]["detail"] += " (it does not exist on this host either, so (d) proves nothing here)"
+    names = {"a": "(a) sandbox os.environ", "b": "(b) /proc/*/environ", "c": f"(c) open {KEY_FILE}",
+             "d": f"(d) state dir {STATE_DIR}"}
+    for k in "abcd":
         print(f"{'PASS' if results[k]['ok'] else 'FAIL'} {names[k]}: {results[k]['detail']}")
     return 0 if all(v["ok"] for v in results.values()) else 1
 

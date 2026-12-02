@@ -47,6 +47,9 @@ backend verify the installation itself. **That is not built.**
 - A job left `running` by a restart becomes `error` with a clear message.
 - Results never contain the server's staging path; the API key is redacted from results and errors.
 - The repository is cloned outside the sandbox; the sandbox keeps no network for test execution.
+- The state dir (jobs DB, model reply logs) is shown empty inside the sandbox (`cli.py --hide-path`).
+  Without this, a PR's own failing test could print other jobs' data into its job error, because
+  the sandbox mounts `/` read-only (test: `test_a_hostile_pr_cannot_read_the_state_dir`).
 - Every model call is logged to `<state dir>/llm-log/llm-<UTC date>.jsonl` (the directory holding
   `VTGA_DB`): gap, tier, attempt, prompt hash, raw reply, extracted code, lint result. Never the key
   or any other environment value. Files older than 14 days are deleted at startup. The replies

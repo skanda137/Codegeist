@@ -145,6 +145,8 @@ def create_app(settings: Optional[Settings] = None, stage: StageFn = default_sta
     log_dir.mkdir(exist_ok=True)
     purge_old_logs(log_dir, LLM_LOG_RETENTION_DAYS)
     settings.runner.llm_log_dir = log_dir
+    # Code under test must not see other jobs or model replies: the sandbox ro-binds /.
+    settings.runner.hidden_paths = [Path(settings.db_path).parent, log_dir]
     store = Store(settings.db_path, settings.limits)
     store.fail_interrupted()
     worker = Worker(store, settings.runner, stage)
