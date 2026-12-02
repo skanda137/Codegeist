@@ -20,6 +20,8 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import hashlib
+import json
 import os
 import re
 import time
@@ -412,6 +414,37 @@ def token_factory_llm(model: str, messages: list, temperature: float) -> str:
     return resp.choices[0].message.content or ""
 
 
+LLM_LOG_ENV = "VTGA_LLM_LOG_DIR"
+
+
+def _log_llm_call(gap, tier: str, attempt: int, call: str, messages: list, raw: str, code: str,
+                  problems: list[str]) -> None:
+    """Opt-in: when VTGA_LLM_LOG_DIR is set, append one JSON line per model call to
+    <dir>/llm-<UTC date>.jsonl, so lint rejections can be explained afterwards. Logs only the
+    fields below: never the key, the base URL, model IDs or any other environment value.
+    The prompt is stored as a hash; the raw reply and extracted code are stored in full.
+    A log directory that cannot be written raises (no silent loss of the record)."""
+    log_dir = os.getenv(LLM_LOG_ENV)
+    if not log_dir:
+        return
+    now = time.gmtime()
+    entry = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", now),
+        "gap": str(gap),
+        "tier": tier,
+        "attempt": attempt,
+        "call": call,
+        "prompt_sha256": hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest(),
+        "raw_reply": raw,
+        "extracted_code": code,
+        "lint_problems": problems,
+    }
+    path = Path(log_dir) / f"llm-{time.strftime('%Y-%m-%d', now)}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
 # --------------------------------------------------------------------------
 # Public entry point (Section 2 contract)
 # --------------------------------------------------------------------------
@@ -438,6 +471,7 @@ def generate_test(
     code = extract_code(raw)
 
     problems = lint_candidate(code)
+    _log_llm_call(gap, tier, attempt, "first", messages, raw, code, problems)
     if problems:  # one cheap repair round before bothering the sandbox
         messages = messages + [
             {"role": "assistant", "content": raw},
@@ -448,8 +482,10 @@ def generate_test(
                 + ". Return the corrected full test in a single ```python block.",
             },
         ]
-        code = extract_code(llm(model, messages, temp))
+        raw = llm(model, messages, temp)
+        code = extract_code(raw)
         problems = lint_candidate(code)
+        _log_llm_call(gap, tier, attempt, "repair", messages, raw, code, problems)
         if problems:
             raise CandidateRejected(problems, code=code, tier=tier)
 
