@@ -106,9 +106,11 @@ def result_to_dict(result) -> dict:
                     for i, cand in enumerate(rec.attempts)]
         records.append({
             "gap": {"file": g.file, "start_line": g.start_line, "end_line": g.end_line,
-                    "function_context": g.function_context, "reason": g.reason, "label": str(g)},
+                    "function_context": g.function_context, "reason": g.reason, "label": str(g),
+                    "missing_branches": list(g.missing_branches)},
             "final_status": rec.final_status,
             "covered_by": str(rec.covered_by) if rec.covered_by else None,
+            "seconds": round(rec.seconds, 2),
             "attempts": attempts,
         })
     return {
@@ -116,7 +118,9 @@ def result_to_dict(result) -> dict:
         "diff_summary": result.diff_summary,
         "counts": {"gaps_found": result.gaps_found, "tests_generated": result.tests_generated,
                    "verified": result.tests_verified_pass, "not_verified": result.tests_verified_fail,
-                   "errored": result.tests_errored},
+                   "errored": result.tests_errored,
+                   "closed_by_earlier_test": result.gaps_closed_by_earlier_test,
+                   "skipped_budget": result.gaps_skipped},
         "duration_seconds": round(result.duration_seconds, 2),
         "records": records,
         "report_markdown": result.report_markdown,

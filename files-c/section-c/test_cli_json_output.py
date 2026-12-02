@@ -32,10 +32,25 @@ def test_json_output_dumps_every_gap_attempt_and_the_report(monkeypatch, tmp_pat
     out = _run_cli(monkeypatch, tmp_path, "json", "--json-output", "{out}/result.json")
     dump = json.loads((out / "result.json").read_text())
     assert dump["counts"] == {"gaps_found": 3, "tests_generated": dump["counts"]["tests_generated"],
-                              "verified": 3, "not_verified": dump["counts"]["not_verified"], "errored": 0}
+                              "verified": 3, "not_verified": dump["counts"]["not_verified"], "errored": 0,
+                              "closed_by_earlier_test": 2, "skipped_budget": 0}
     assert dump["report_markdown"] == (out / "report.md").read_text()
     assert [r["final_status"] for r in dump["records"]] == ["verified_pass"] * 3
     attempts = [a for r in dump["records"] for a in r["attempts"]]
     assert all(set(a) == {"attempt", "tier", "code", "verdict"} for a in attempts)
     assert any(a["verdict"]["status"] == "fail" for a in attempts), "the stub's failing first attempt is recorded"
-    assert {"file", "start_line", "end_line", "function_context", "reason", "label"} == set(dump["records"][0]["gap"])
+    assert {"file", "start_line", "end_line", "function_context", "reason", "label",
+            "missing_branches"} == set(dump["records"][0]["gap"])
+
+
+def test_json_output_carries_missing_branches_and_reuse_counts(monkeypatch, tmp_path):
+    """The Forge PR panel needs to say WHICH branch was untaken, and how many gaps a reused
+    test closed or the budget skipped; PipelineResult has these, so the dump must too."""
+    out = _run_cli(monkeypatch, tmp_path, "mb", "--json-output", "{out}/result.json")
+    dump = json.loads((out / "result.json").read_text())
+    by_reason = {r["gap"]["reason"]: r for r in dump["records"]}
+    assert by_reason["partial_branch"]["gap"]["missing_branches"] == ["5:8"]
+    assert by_reason["uncovered"]["gap"]["missing_branches"] == []
+    assert dump["counts"]["closed_by_earlier_test"] == 2
+    assert dump["counts"]["skipped_budget"] == 0
+    assert all(isinstance(r["seconds"], float) for r in dump["records"])
