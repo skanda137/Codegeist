@@ -61,9 +61,12 @@ const Result = ({ job }) => {
 const App = () => {
   const [state, setState] = useState({ phase: 'loading' });
   const polls = useRef(0);
+  const mounted = useRef(true); // false once the panel closes: no more polls or state updates
 
   const poll = async (id) => {
+    if (!mounted.current) return;
     const res = await invoke('getJob', { id });
+    if (!mounted.current) return;
     if (res.error) return setState({ phase: 'error', message: res.error });
     if (res.done) return setState({ phase: 'result', job: res.job });
     polls.current += 1;
@@ -90,7 +93,11 @@ const App = () => {
     poll(res.id);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    load();
+    return () => { mounted.current = false; };
+  }, []);
 
   const busy = ['loading', 'starting', 'running'].includes(state.phase);
   return (
