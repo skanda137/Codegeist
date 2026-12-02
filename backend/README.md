@@ -47,6 +47,10 @@ backend verify the installation itself. **That is not built.**
 - A job left `running` by a restart becomes `error` with a clear message.
 - Results never contain the server's staging path; the API key is redacted from results and errors.
 - The repository is cloned outside the sandbox; the sandbox keeps no network for test execution.
+- Every model call is logged to `<state dir>/llm-log/llm-<UTC date>.jsonl` (the directory holding
+  `VTGA_DB`): gap, tier, attempt, prompt hash, raw reply, extracted code, lint result. Never the key
+  or any other environment value. Files older than 14 days are deleted at startup. The replies
+  contain code from the analysed repositories; disclose this.
 - Repos over 200 MB are refused before cloning, using the `size` field of Bitbucket's anonymous
   `GET /2.0/repositories/<full_name>` (15 s timeout; anything but HTTP 200 means "not found or not
   public"). The size is checked again after checkout, and clones over 120 s are refused. PRs from forks are refused

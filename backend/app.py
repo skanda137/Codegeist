@@ -29,6 +29,7 @@ from __future__ import annotations
 import hmac
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -41,6 +42,7 @@ from backend.runner import KEY_ENV, RunnerConfig, StageFn, default_stage, run_jo
 from backend.store import LimitExceeded, Limits, Store
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+LLM_LOG_RETENTION_DAYS = 14  # raw replies contain code from the analysed repos; keep them briefly
 INSTALLATION_RE = r"^[A-Za-z0-9:/._{}-]{1,200}$"   # Forge installation ids are ARIs, e.g. ari:cloud:...
 MAX_DIFF_CHARS = 500_000
 
@@ -122,11 +124,27 @@ def public_view(job: dict) -> dict:
             "result": job["result"], "error": job["error"]}
 
 
+def purge_old_logs(log_dir: Path, days: int, now: Optional[float] = None) -> int:
+    """Delete *.jsonl files in log_dir last written more than `days` ago. Returns how many."""
+    cutoff = (now if now is not None else time.time()) - days * 86400
+    removed = 0
+    for f in log_dir.glob("*.jsonl"):
+        if f.stat().st_mtime < cutoff:
+            f.unlink()
+            removed += 1
+    return removed
+
+
 def create_app(settings: Optional[Settings] = None, stage: StageFn = default_stage,
                start_worker: bool = True) -> FastAPI:
     settings = settings or Settings.from_env()
     Path(settings.db_path).parent.mkdir(parents=True, exist_ok=True)
     settings.runner.runs_dir.mkdir(parents=True, exist_ok=True)
+    # Raw model replies go next to the job store (the state dir), kept LLM_LOG_RETENTION_DAYS.
+    log_dir = Path(settings.db_path).parent / "llm-log"
+    log_dir.mkdir(exist_ok=True)
+    purge_old_logs(log_dir, LLM_LOG_RETENTION_DAYS)
+    settings.runner.llm_log_dir = log_dir
     store = Store(settings.db_path, settings.limits)
     store.fail_interrupted()
     worker = Worker(store, settings.runner, stage)

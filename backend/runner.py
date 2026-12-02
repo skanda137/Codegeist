@@ -36,6 +36,7 @@ class RunnerConfig:
     job_timeout: int = 600
     api_key: Optional[str] = field(default=None, repr=False)
     passthrough_env: dict = field(default_factory=dict, repr=False)
+    llm_log_dir: Optional[Path] = None  # raw model replies (generator.py VTGA_LLM_LOG_DIR); set by create_app
 
     def __post_init__(self):
         if self.generator not in ("llm", "stub"):
@@ -60,6 +61,8 @@ def child_env(cfg: RunnerConfig) -> dict:
     env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": os.path.expanduser("~"),
            "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
     env.update(cfg.passthrough_env)
+    if cfg.llm_log_dir:
+        env["VTGA_LLM_LOG_DIR"] = str(cfg.llm_log_dir)
     if cfg.api_key:
         env[KEY_ENV] = cfg.api_key
     return env
