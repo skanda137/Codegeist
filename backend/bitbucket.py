@@ -12,12 +12,17 @@ demo/core.py execute_case: clone on the host, hand cli.py a local path).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 CLONE_HOST = "https://bitbucket.org"
+API_REPOS = "https://api.bitbucket.org/2.0/repositories"
+API_TIMEOUT_SECONDS = 15
 
 # Bitbucket workspace IDs and repo slugs: lowercase letters, digits, '-', '_', '.'.
 # INFERRED from Bitbucket's UI rules; uppercase is allowed here too because the API
@@ -53,6 +58,35 @@ def tree_bytes(path: Path) -> int:
             if not p.is_symlink():
                 total += p.stat().st_size
     return total
+
+
+def repo_size(full_name: str) -> int:
+    """The repository's size in bytes from Bitbucket's anonymous API (its "size" field), so a
+    huge repository is refused before anything is downloaded. Raises StageError."""
+    clone_url(full_name)  # validates full_name; the API URL is built from it the same way
+    req = urllib.request.Request(f"{API_REPOS}/{full_name}",
+                                 headers={"Accept": "application/json", "User-Agent": "vtga-backend"})
+    try:
+        with urllib.request.urlopen(req, timeout=API_TIMEOUT_SECONDS) as resp:
+            data = json.loads(resp.read())
+    except urllib.error.HTTPError as exc:
+        raise StageError(f"repository {full_name} was not found or is not public "
+                         f"(Bitbucket API answered HTTP {exc.code})") from None
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise StageError("could not read the repository's details from the Bitbucket API") from None
+    size = data.get("size") if isinstance(data, dict) else None
+    if not isinstance(size, int):
+        raise StageError("the Bitbucket API did not report the repository's size")
+    return size
+
+
+def stage_repo(full_name: str, head_sha: str, dest: Path) -> None:
+    """Refuse an oversized repository using the API, then clone it. Raises StageError."""
+    size = repo_size(full_name)
+    if size > MAX_REPO_BYTES:
+        raise StageError(f"repository is {size // (1024 * 1024)} MB according to Bitbucket; the limit is "
+                         f"{MAX_REPO_BYTES // (1024 * 1024)} MB")
+    stage_clone(clone_url(full_name), head_sha, dest)
 
 
 def stage_clone(url: str, head_sha: str, dest: Path) -> None:

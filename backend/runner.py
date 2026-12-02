@@ -81,7 +81,7 @@ StageFn = Callable[[str, str, Path], None]  # (full_name, head_sha, dest)
 
 
 def default_stage(full_name: str, head_sha: str, dest: Path) -> None:
-    bitbucket.stage_clone(bitbucket.clone_url(full_name), head_sha, dest)
+    bitbucket.stage_repo(full_name, head_sha, dest)
 
 
 def run_job(cfg: RunnerConfig, job_id: str, request: dict, stage: StageFn = default_stage) -> tuple:

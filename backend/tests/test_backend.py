@@ -1,9 +1,13 @@
 """Backend API tests. The end-to-end tests run the real cli.py in the real bwrap sandbox with
 --generator stub (no network, no model calls); only the Bitbucket clone is replaced by a
 local clone of the billing fixture repo."""
+import io
+import json
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -13,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 # backend (and the demo package it imports) first: files-c/section-a has a module named demo.py
 # that shadows the demo package once section-a is on sys.path.
-from backend import bitbucket  # noqa: E402
+from backend import bitbucket, runner  # noqa: E402
 from backend.app import Settings, create_app  # noqa: E402
 from backend.runner import RunnerConfig  # noqa: E402
 from backend.store import Limits, Store  # noqa: E402
@@ -95,6 +99,51 @@ def test_clone_url_is_built_only_for_bitbucket():
     for bad in ("../x", "a/../b", "evil.com/x/y", "x", "a/b c", "-x/y"):
         with pytest.raises(ValueError):
             bitbucket.clone_url(bad)
+
+
+# ------------------------------------------------- size before cloning ----
+# No network here: urllib's urlopen is replaced, and git must not run when the API says no.
+
+def fake_api(monkeypatch, answer):
+    """answer: a dict (the API's JSON) or an int (an HTTP error status). Records requested URLs."""
+    seen = []
+
+    def urlopen(req, timeout=None):
+        seen.append((req.full_url, timeout))
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(req.full_url, answer, "error", {}, io.BytesIO(b"{}"))
+        return io.BytesIO(json.dumps(answer).encode())
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return seen
+
+
+def no_git(*args, **kwargs):
+    raise AssertionError("git ran although the repository should have been refused first")
+
+
+def test_oversize_repo_is_refused_before_cloning(monkeypatch, tmp_path):
+    seen = fake_api(monkeypatch, {"size": bitbucket.MAX_REPO_BYTES + 1})
+    monkeypatch.setattr(bitbucket, "_git", no_git)
+    with pytest.raises(bitbucket.StageError, match="MB"):
+        runner.default_stage("acme-team/billing", "abc1234", tmp_path / "repo")
+    assert seen == [("https://api.bitbucket.org/2.0/repositories/acme-team/billing", 15)]
+
+
+@pytest.mark.parametrize("status", [404, 403])
+def test_missing_or_private_repo_is_refused_before_cloning(monkeypatch, tmp_path, status):
+    fake_api(monkeypatch, status)
+    monkeypatch.setattr(bitbucket, "_git", no_git)
+    with pytest.raises(bitbucket.StageError, match="not found or is not public"):
+        runner.default_stage("acme-team/billing", "abc1234", tmp_path / "repo")
+
+
+def test_small_repo_is_cloned_after_the_size_check(monkeypatch, tmp_path):
+    fake_api(monkeypatch, {"size": 1024})
+    calls = []
+    monkeypatch.setattr(bitbucket, "_git", lambda args, cwd=None, timeout=None:
+                        calls.append(args[0]) or subprocess.CompletedProcess(args, 0, "", ""))
+    runner.default_stage("acme-team/billing", "abc1234", tmp_path / "repo")
+    assert calls == ["clone", "checkout"]
 
 
 # ----------------------------------------------------------- end to end ----
