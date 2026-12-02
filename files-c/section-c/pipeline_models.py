@@ -27,6 +27,8 @@ class GapRecord:
     # an earlier gap (covered_by) also closes it.
     covered_by: Optional[Gap] = None
     seconds: float = 0.0  # wall time for this gap: reuse checks, LLM calls and sandbox runs
+    # {"killed": k, "total": n} for the verified test (PipelineConfig.mutants_per_gap > 0), else None.
+    mutation: Optional[dict] = None
 
     @property
     def best_candidate(self) -> Optional[CandidateTest]:
@@ -66,3 +68,6 @@ class PipelineConfig:
     max_gaps: int = 10
     model_tier: str = "nemotron-nano"
     run_gaps_in_parallel: bool = False  # keep False until verify_test is confirmed thread-safe in a real sandbox
+    # Opt-in: run each verified test against at most this many mutants of its gap's lines
+    # (mutants.py). 0 = off. Each mutant is one sandbox run with the candidate timeout.
+    mutants_per_gap: int = 0

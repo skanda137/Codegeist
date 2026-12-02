@@ -38,6 +38,7 @@ import openai
 import _paths  # noqa: F401  (section-a and section-b on sys.path)
 from generator import CandidateRejected, generate_test
 from models import CandidateTest, Gap, VerificationResult
+from mutants import mutation_score
 from pipeline_models import GapRecord, PipelineConfig, PipelineResult
 from sandbox_client import SandboxClient
 from verifier import find_gaps, prepare_env, verify_test
@@ -214,6 +215,16 @@ def run_pipeline(
                 verified.append(record)
         record.seconds = time.monotonic() - gap_start
         records.append(record)
+
+    # After every gap is done, so mutated modules can never affect another gap's verification.
+    if config.mutants_per_gap > 0:
+        for record in records:
+            if record.final_status == "verified_pass":
+                mut_start = time.monotonic()
+                g = record.gap
+                record.mutation = mutation_score(sandbox, repo_path, g.file, g.start_line, g.end_line,
+                                                 record.best_candidate.code, config.mutants_per_gap)
+                record.seconds += time.monotonic() - mut_start
 
     tests_generated = sum(1 for r in records if r.covered_by is None for a in r.attempts if a.code)
     tests_verified_pass = sum(1 for r in records if r.final_status == "verified_pass")

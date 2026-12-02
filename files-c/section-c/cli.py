@@ -111,6 +111,7 @@ def result_to_dict(result) -> dict:
             "final_status": rec.final_status,
             "covered_by": str(rec.covered_by) if rec.covered_by else None,
             "seconds": round(rec.seconds, 2),
+            "mutation": rec.mutation,
             "attempts": attempts,
         })
     return {
@@ -140,6 +141,9 @@ def main() -> None:
     parser.add_argument("--max-attempts", type=int, default=PipelineConfig.max_attempts_per_gap)
     parser.add_argument("--max-gaps", type=int, default=PipelineConfig.max_gaps,
                         help="gaps that may call the LLM; the rest are reported as skipped")
+    parser.add_argument("--mutants", type=int, default=0,
+                        help="run each verified test against at most N mutants of its gap's lines "
+                             "(mutation score in --json-output); 0 = off")
     parser.add_argument("--generator", choices=["llm", "stub"], default="llm",
                         help="llm: Nemotron on Nebius Token Factory (needs TOKEN_FACTORY_* env). "
                              "stub: offline canned tests, demos/tests only")
@@ -196,7 +200,8 @@ def main() -> None:
         ref=args.ref,
         diff=diff,
         changed_py_files=changed_py_files,
-        config=PipelineConfig(max_attempts_per_gap=args.max_attempts, max_gaps=args.max_gaps),
+        config=PipelineConfig(max_attempts_per_gap=args.max_attempts, max_gaps=args.max_gaps,
+                              mutants_per_gap=args.mutants),
         repo_path=args.repo_path,
         install_deps=args.install_deps,
         generate=generate,
