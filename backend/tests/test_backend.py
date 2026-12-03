@@ -222,6 +222,25 @@ def test_runner_hides_the_state_dir_and_the_llm_log_dir(tmp_path):
     assert pairs == [str(state), str(state / "llm-log")]
 
 
+# ----------------------------------------------------------- time budget ----
+
+def test_an_overrunning_job_returns_timeout_and_no_result(tmp_path):
+    """What the user gets when cli.py passes job_timeout: status timeout, result None."""
+    fake_root = tmp_path / "root"
+    (fake_root / "files-c" / "section-c").mkdir(parents=True)
+    (fake_root / "files-c" / "section-c" / "cli.py").write_text("import time\ntime.sleep(30)\n")
+    cfg = RunnerConfig(repo_root=fake_root, runs_dir=tmp_path / "runs", generator="stub", job_timeout=1)
+    status, result, error = runner.run_job(cfg, "j1", {"repo_full_name": "a/b", "head_sha": "abc1234", "diff": "d"},
+                                           stage=lambda full_name, sha, dest: dest.mkdir())
+    assert (status, result) == ("timeout", None), error
+
+
+def test_the_backend_gives_cli_a_deadline_60_s_before_the_job_timeout(tmp_path):
+    cfg = RunnerConfig(repo_root=REPO_ROOT, runs_dir=tmp_path / "runs", generator="stub", job_timeout=600)
+    argv = runner.build_argv(cfg, tmp_path / "w", tmp_path / "w" / "sbx" / "r", "abc1234")
+    assert argv[argv.index("--deadline") + 1] == "540"
+
+
 # ----------------------------------------------------------- end to end ----
 
 def test_job_runs_in_the_sandbox_and_reports_missing_branches(app_and_client, fixture_repo):

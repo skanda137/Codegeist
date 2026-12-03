@@ -33,7 +33,7 @@ def test_json_output_dumps_every_gap_attempt_and_the_report(monkeypatch, tmp_pat
     dump = json.loads((out / "result.json").read_text())
     assert dump["counts"] == {"gaps_found": 3, "tests_generated": dump["counts"]["tests_generated"],
                               "verified": 3, "not_verified": dump["counts"]["not_verified"], "errored": 0,
-                              "closed_by_earlier_test": 2, "skipped_budget": 0}
+                              "closed_by_earlier_test": 2, "skipped_budget": 0, "skipped_time": 0}
     assert dump["report_markdown"] == (out / "report.md").read_text()
     assert [r["final_status"] for r in dump["records"]] == ["verified_pass"] * 3
     attempts = [a for r in dump["records"] for a in r["attempts"]]

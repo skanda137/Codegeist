@@ -13,7 +13,8 @@ from typing import Literal, Optional
 import _paths  # noqa: F401  (section-a on sys.path)
 from models import CandidateTest, Gap, VerificationResult
 
-GapFinalStatus = Literal["verified_pass", "exhausted", "skipped_budget"]
+# skipped_time: not finished before PipelineConfig.deadline_seconds (attempts made so far are kept).
+GapFinalStatus = Literal["verified_pass", "exhausted", "skipped_budget", "skipped_time"]
 
 
 @dataclass
@@ -60,6 +61,7 @@ class PipelineResult:
     report_markdown: Optional[str] = None
     gaps_closed_by_earlier_test: int = 0
     gaps_skipped: int = 0  # over PipelineConfig.max_gaps, never attempted
+    gaps_skipped_time: int = 0  # not finished before PipelineConfig.deadline_seconds
 
 
 @dataclass
@@ -76,3 +78,7 @@ class PipelineConfig:
     mutants_per_gap: int = 0
     mutant_timeout: int = 20
     mutation_budget_seconds: float = 180
+    # Wall-clock seconds for the whole run, counted from run_pipeline()'s start. None = no limit.
+    # No reuse check or attempt starts with less than verifier.CANDIDATE_TIMEOUT left; the gaps
+    # not finished become skipped_time and the result is returned with everything done so far.
+    deadline_seconds: Optional[float] = None

@@ -61,6 +61,25 @@ backend verify the installation itself. **That is not built.**
   `GET /2.0/repositories/<full_name>` (15 s timeout; anything but HTTP 200 means "not found or not
   public"). The size is checked again after checkout, and clones over 120 s are refused. PRs from forks are refused
   (the head commit is not in the target repository's clone) - known limit.
+- A job has a 600 s limit. cli.py gets `--deadline 540` (60 s earlier), so it stops starting work in time and
+  writes what it has: unfinished gaps become `skipped_time` ("Skipped (time budget)" in the panel), and verified
+  gaps are kept. Without it, an overrunning job ends as `timeout` with no result at all.
+
+### Worst case per phase (INFERRED: simulated, not measured on a real repo)
+
+From `files-c/section-c/test_time_budget.py` and `test_mutation_score.py`, which use a simulated clock.
+The numbers assume 5 gaps, 3 attempts each, a 30 s model call, and every sandbox run hitting its timeout.
+
+| Phase | Bound per step | Worst case without budgets | With budgets |
+|---|---|---|---|
+| Existing suite run with coverage | 300 s (`SUITE_TIMEOUT`) | 300 s | 300 s, not interruptible |
+| Generation and verification | 120 s per verify (`CANDIDATE_TIMEOUT`) + model call | 2430 s (15 attempts x 150 s + 4 reuse checks x 120 s) | stops when less than 120 s is left before 540 s |
+| Mutation score | 20 s per mutant (was 120 s) | 3605 s for 5 verified tests (was) | at most 180 s, and never past the deadline |
+| Whole job | | 2730 s generation path (test), 600 s kill | done by about 540 s + one model call |
+
+Not covered: the clone (120 s limit, before the job's clock), and a model call that starts with 120 s left
+(the generator can make two calls per attempt, a first one and a repair). The 60 s headroom is meant for these,
+which is INFERRED, not measured.
 
 ## Run locally (WSL, no key, no model calls)
 

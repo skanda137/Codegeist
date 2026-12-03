@@ -54,6 +54,7 @@ const STATUS = {
   verified_pass: { text: 'Verified test', appearance: 'success' },
   exhausted: { text: 'Flagged for human review', appearance: 'removed' },
   skipped_budget: { text: 'Skipped (per-run budget)', appearance: 'default' },
+  skipped_time: { text: 'Skipped (time budget)', appearance: 'default' },
 };
 
 export function recordView(record) {
@@ -96,15 +97,18 @@ function mutationText(m, skipped) {
 export function summary(result) {
   const c = result.counts;
   const flagged = result.records.filter((r) => r.final_status === 'exhausted').length;
+  const budget = c.skipped_budget ?? 0;
+  const time = c.skipped_time ?? 0;
   return {
     gaps: c.gaps_found,
     verified: c.verified,
     flagged,
-    skipped: c.skipped_budget ?? 0,
+    skipped: budget + time,
     line: c.gaps_found === 0
       ? 'Every changed line is covered by the existing tests.'
       : `${c.gaps_found} untested change(s): ${c.verified} now have a verified test, ${flagged} flagged for human review`
-        + ((c.skipped_budget ?? 0) ? `, ${c.skipped_budget} skipped (per-run budget)` : '') + '.',
+        + (budget ? `, ${budget} skipped (per-run budget)` : '')
+        + (time ? `, ${time} skipped (time budget)` : '') + '.',
   };
 }
 

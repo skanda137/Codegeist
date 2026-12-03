@@ -122,7 +122,7 @@ def result_to_dict(result) -> dict:
                    "verified": result.tests_verified_pass, "not_verified": result.tests_verified_fail,
                    "errored": result.tests_errored,
                    "closed_by_earlier_test": result.gaps_closed_by_earlier_test,
-                   "skipped_budget": result.gaps_skipped},
+                   "skipped_budget": result.gaps_skipped, "skipped_time": result.gaps_skipped_time},
         "duration_seconds": round(result.duration_seconds, 2),
         "records": records,
         "report_markdown": result.report_markdown,
@@ -145,6 +145,9 @@ def main() -> None:
     parser.add_argument("--mutants", type=int, default=0,
                         help="run each verified test against at most N mutants of its gap's lines "
                              "(mutation score in --json-output); 0 = off")
+    parser.add_argument("--deadline", type=float, default=None, metavar="SECONDS",
+                        help="wall-clock limit for the run: no new attempt starts with less than one "
+                             "verify timeout left; unfinished gaps are reported as skipped_time")
     parser.add_argument("--mutant-timeout", type=int, default=PipelineConfig.mutant_timeout,
                         help="seconds per mutant run; a mutant that times out is not counted in the score")
     parser.add_argument("--mutation-budget", type=float, default=PipelineConfig.mutation_budget_seconds,
@@ -211,7 +214,8 @@ def main() -> None:
         changed_py_files=changed_py_files,
         config=PipelineConfig(max_attempts_per_gap=args.max_attempts, max_gaps=args.max_gaps,
                               mutants_per_gap=args.mutants, mutant_timeout=args.mutant_timeout,
-                              mutation_budget_seconds=args.mutation_budget),
+                              mutation_budget_seconds=args.mutation_budget,
+                              deadline_seconds=args.deadline),
         repo_path=args.repo_path,
         install_deps=args.install_deps,
         generate=generate,

@@ -86,3 +86,15 @@ test('summary and ship status never overclaim', () => {
   assert.match(shipStatus(null), /not been analysed/);
   assert.match(shipStatus({ ...done, status: 'running' }), /running/);
 });
+
+test('gaps skipped by the time budget are labelled and counted with skipped', () => {
+  const skippedTime = { gap: { file: 'b.py', start_line: 20, end_line: 21, function_context: 'g', reason: 'uncovered', missing_branches: [], label: 'b.py:20-21' },
+    final_status: 'skipped_time', covered_by: null, attempts: [] };
+  assert.equal(recordView(skippedTime).statusText, 'Skipped (time budget)');
+  const partial = { counts: { gaps_found: 2, verified: 1, skipped_budget: 0, skipped_time: 1 }, records: [result.records[0], skippedTime] };
+  const s = summary(partial);
+  assert.equal(s.skipped, 1);
+  assert.match(s.line, /1 skipped \(time budget\)/);
+  const job = { status: 'done', repo_full_name: 'acme-team/billing', pr_id: 7, head_sha: 'abc1234', result: partial };
+  assert.match(shipStatus(job), /Not safe to call fully tested.*b\.py, lines 20-21/);
+});

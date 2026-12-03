@@ -41,12 +41,16 @@ from models import CandidateTest, Gap, VerificationResult
 from mutants import score_records
 from pipeline_models import GapRecord, PipelineConfig, PipelineResult
 from sandbox_client import SandboxClient
-from verifier import find_gaps, prepare_env, verify_test
+from verifier import CANDIDATE_TIMEOUT, find_gaps, prepare_env, verify_test
 
 # The only LLM errors a gap survives: the SDK has already retried them (max_retries=2),
 # so this gap's attempt is spent and the next attempt moves up a tier. Auth, bad
 # request, missing env and everything else propagate: they would fail every gap.
 TRANSIENT_LLM_ERRORS = (openai.APITimeoutError, openai.RateLimitError)
+
+
+class _OutOfTime(Exception):
+    """Less than one verify run is left before PipelineConfig.deadline_seconds."""
 
 
 def checkout_repo(sandbox: SandboxClient, repo_path: str, repo_url: str, ref: str,
@@ -86,6 +90,7 @@ def _run_gap(
     example_tests: list[str],
     config: PipelineConfig,
     generate: Callable[..., CandidateTest],
+    out_of_time: Callable[[], bool] = lambda: False,
 ) -> GapRecord:
     """The retry loop for a single gap: generate -> verify -> retry on fail."""
     record = GapRecord(gap=gap)
@@ -93,6 +98,9 @@ def _run_gap(
     source = sandbox.read_file(f"{repo_path}/{gap.file}")  # once per gap; failures raise
 
     for attempt in range(1, config.max_attempts_per_gap + 1):
+        if out_of_time():
+            record.final_status = "skipped_time"
+            return record
         try:
             candidate: CandidateTest = generate(
                 gap, example_tests, attempt=attempt, prior_failure=prior_failure, source=source,
@@ -139,11 +147,13 @@ def _run_gap(
 
 
 def _closed_by_earlier(gap: Gap, verified: list[GapRecord], sandbox: SandboxClient,
-                       repo_path: str) -> GapRecord | None:
+                       repo_path: str, out_of_time: Callable[[], bool] = lambda: False) -> GapRecord | None:
     """Re-verify each already-verified test against `gap` (one sandbox run each, no
     LLM call). The same verify_test check applies: the test must take this gap's
-    missing branch or execute its lines, not merely pass."""
+    missing branch or execute its lines, not merely pass. Raises _OutOfTime."""
     for earlier in verified:
+        if out_of_time():
+            raise _OutOfTime
         candidate = replace(earlier.best_candidate, target_gap=gap)
         verification = verify_test(sandbox, repo_path, candidate)
         if verification.verified:
@@ -164,6 +174,7 @@ def run_pipeline(
     install_deps: bool = False,
     generate: Callable[..., CandidateTest] = generate_test,
     fetch_ref: str | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> PipelineResult:
     """
     Entry point. repo_url/ref are used to check the PR head out inside the
@@ -176,9 +187,15 @@ def run_pipeline(
     example_tests: None = collect up to 3 test_*.py files from the checked-out repo.
     fetch_ref: passed to checkout_repo (a PR's `pull/<n>/head`).
     generate: Section 2's generate_test, or anything with its signature.
+    clock: time source (tests pass a simulated one); default time.monotonic.
     """
     config = config or PipelineConfig()
-    start = time.monotonic()
+    clock = clock or time.monotonic
+    start = clock()
+    deadline = None if config.deadline_seconds is None else start + config.deadline_seconds
+
+    def out_of_time() -> bool:
+        return deadline is not None and deadline - clock() < CANDIDATE_TIMEOUT
 
     checkout_repo(sandbox, repo_path, repo_url, ref, fetch_ref)
     if install_deps:
@@ -204,22 +221,29 @@ def run_pipeline(
     verified: list[GapRecord] = []  # gaps whose test was generated (not reused) and verified
     gaps_attempted = 0
     for gap in gaps:
-        gap_start = time.monotonic()
-        record = _closed_by_earlier(gap, verified, sandbox, repo_path)
+        gap_start = clock()
+        try:
+            record = _closed_by_earlier(gap, verified, sandbox, repo_path, out_of_time)
+        except _OutOfTime:
+            record = GapRecord(gap=gap, final_status="skipped_time")
         if record is None and gaps_attempted >= config.max_gaps:
             record = GapRecord(gap=gap, final_status="skipped_budget")
         elif record is None:
             gaps_attempted += 1
-            record = _run_gap(gap, sandbox, repo_path, example_tests, config, generate)
+            record = _run_gap(gap, sandbox, repo_path, example_tests, config, generate, out_of_time)
             if record.final_status == "verified_pass":
                 verified.append(record)
-        record.seconds = time.monotonic() - gap_start
+        record.seconds = clock() - gap_start
         records.append(record)
 
     # After every gap is done, so mutated modules can never affect another gap's verification.
+    # Its own budget, capped by the time left before the deadline.
     if config.mutants_per_gap > 0:
+        budget = config.mutation_budget_seconds
+        if deadline is not None:
+            budget = min(budget, max(0.0, deadline - clock()))
         score_records(records, sandbox, repo_path, config.mutants_per_gap,
-                      mutant_timeout=config.mutant_timeout, budget_seconds=config.mutation_budget_seconds)
+                      mutant_timeout=config.mutant_timeout, budget_seconds=budget, clock=clock)
 
     tests_generated = sum(1 for r in records if r.covered_by is None for a in r.attempts if a.code)
     tests_verified_pass = sum(1 for r in records if r.final_status == "verified_pass")
@@ -249,10 +273,11 @@ def run_pipeline(
         tests_verified_pass=tests_verified_pass,
         tests_verified_fail=tests_verified_fail,
         tests_errored=tests_errored,
-        duration_seconds=time.monotonic() - start,
+        duration_seconds=clock() - start,
         records=records,
         gaps_closed_by_earlier_test=sum(1 for r in records if r.covered_by is not None),
         gaps_skipped=sum(1 for r in records if r.final_status == "skipped_budget"),
+        gaps_skipped_time=sum(1 for r in records if r.final_status == "skipped_time"),
     )
 
     from render import render_markdown

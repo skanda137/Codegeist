@@ -74,6 +74,8 @@ def build_argv(cfg: RunnerConfig, workdir: Path, staged: Path, head_sha: str) ->
             "--repo-url", str(staged), "--ref", head_sha, "--diff-file", str(workdir / "pr.diff"),
             "--max-attempts", str(cfg.max_attempts), "--max-gaps", str(cfg.max_gaps),
             "--mutants", str(cfg.mutants_per_gap),
+            # 60 s before the runner kills cli.py, so partial results are written, not lost.
+            "--deadline", str(max(cfg.job_timeout - 60, 60)),
             "--generator", cfg.generator,
             *[a for p in cfg.hidden_paths for a in ("--hide-path", str(p))],
             "--sandbox-cwd", str(workdir / "sbx"), "--output", str(workdir / "report.md"),
