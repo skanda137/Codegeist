@@ -19,6 +19,25 @@ Status tags: **VERIFIED** = run here. **INFERRED** = from docs or types, not run
 
 Use `forge logs` after each check.
 
+## Before the first deploy
+
+Every value the app needs, and where it goes. Placeholders are in `<angle brackets>`. Never paste a real value into
+a chat, an issue or a commit. Taken from `manifest.yml` and `src/index.js`; the CLI flags are INFERRED, because
+the Forge CLI has not been run on this laptop yet.
+
+| # | Value | Where it lives | How to set it |
+|---|---|---|---|
+| 0 | Node 24.22.1 or newer, the Forge CLI, a login | your machine | `node --version`, then `npm install -g @forge/cli`, then `forge login` (it asks for your Atlassian API token: type it into the CLI only) |
+| 1 | `app.id` | `manifest.yml`, `app.id` (placeholder `ari:cloud:ecosystem::app/00000000-...`) | `forge register` in `forge-app/` writes it |
+| 2 | Egress address: the backend's host name, no scheme, no path | `manifest.yml`, `permissions.external.fetch.backend[0].address` (placeholder `vtga-backend.example.com`) | edit the file: `address: <backend host>`, e.g. the cloudflared tunnel host or the VM's domain |
+| 3 | `VTGA_BACKEND_URL` | Forge environment variable | `forge variables set VTGA_BACKEND_URL https://<backend host>` (the same host as #2) |
+| 4 | `VTGA_SHARED_SECRET`, 32+ characters, the same on both sides | Forge environment variable (encrypted), and the backend's environment | generate once: `python -c "import secrets; print(secrets.token_urlsafe(32))"`; then `forge variables set --encrypt VTGA_SHARED_SECRET <secret>`, and set `VTGA_SHARED_SECRET=<secret>` in the backend's service environment |
+
+Forge variables are per environment (development by default). For another environment, add
+`-e <environment>`. Changing the egress address (#2) changes the app's permissions, so it needs a new
+`forge deploy`, and installs may have to be upgraded (`forge install --upgrade`) (INFERRED).
+Check: `forge variables list` shows both names, and the secret's value is hidden.
+
 ## Setup
 
 ```powershell
