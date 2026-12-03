@@ -36,21 +36,27 @@ from typing import Callable
 import openai
 
 import _paths  # noqa: F401  (section-a and section-b on sys.path)
-from generator import CandidateRejected, generate_test
+from generator import (LLM_CALL_TIMEOUT, LLM_CALLS_PER_ATTEMPT, LLM_MAX_RETRIES, CandidateRejected,
+                       generate_test)
 from models import CandidateTest, Gap, VerificationResult
 from mutants import score_records
 from pipeline_models import GapRecord, PipelineConfig, PipelineResult
 from sandbox_client import SandboxClient
 from verifier import CANDIDATE_TIMEOUT, find_gaps, prepare_env, verify_test
 
-# The only LLM errors a gap survives: the SDK has already retried them (max_retries=2),
-# so this gap's attempt is spent and the next attempt moves up a tier. Auth, bad
-# request, missing env and everything else propagate: they would fail every gap.
-TRANSIENT_LLM_ERRORS = (openai.APITimeoutError, openai.RateLimitError)
+# The only LLM errors a gap survives: the SDK does not retry (generator.LLM_MAX_RETRIES = 0),
+# so a timeout, connection error, 429 or 5xx spends this gap's attempt and the next attempt
+# (one tier up) is the retry. Auth, bad request, missing env and everything else propagate:
+# they would fail every gap. APITimeoutError is an APIConnectionError.
+TRANSIENT_LLM_ERRORS = (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
+
+# Time an attempt can take at worst: every model call (first + repair) at its full timeout, then
+# one verify run. No attempt starts with less than this left before the deadline.
+ATTEMPT_WORST_SECONDS = LLM_CALL_TIMEOUT * (LLM_MAX_RETRIES + 1) * LLM_CALLS_PER_ATTEMPT + CANDIDATE_TIMEOUT
 
 
 class _OutOfTime(Exception):
-    """Less than one verify run is left before PipelineConfig.deadline_seconds."""
+    """Not enough time is left before PipelineConfig.deadline_seconds for the next step."""
 
 
 def checkout_repo(sandbox: SandboxClient, repo_path: str, repo_url: str, ref: str,
@@ -90,7 +96,7 @@ def _run_gap(
     example_tests: list[str],
     config: PipelineConfig,
     generate: Callable[..., CandidateTest],
-    out_of_time: Callable[[], bool] = lambda: False,
+    out_of_time: Callable[[float], bool] = lambda needed: False,
 ) -> GapRecord:
     """The retry loop for a single gap: generate -> verify -> retry on fail."""
     record = GapRecord(gap=gap)
@@ -98,7 +104,7 @@ def _run_gap(
     source = sandbox.read_file(f"{repo_path}/{gap.file}")  # once per gap; failures raise
 
     for attempt in range(1, config.max_attempts_per_gap + 1):
-        if out_of_time():
+        if out_of_time(ATTEMPT_WORST_SECONDS):
             record.final_status = "skipped_time"
             return record
         try:
@@ -147,12 +153,12 @@ def _run_gap(
 
 
 def _closed_by_earlier(gap: Gap, verified: list[GapRecord], sandbox: SandboxClient,
-                       repo_path: str, out_of_time: Callable[[], bool] = lambda: False) -> GapRecord | None:
+                       repo_path: str, out_of_time: Callable[[float], bool] = lambda needed: False) -> GapRecord | None:
     """Re-verify each already-verified test against `gap` (one sandbox run each, no
     LLM call). The same verify_test check applies: the test must take this gap's
     missing branch or execute its lines, not merely pass. Raises _OutOfTime."""
     for earlier in verified:
-        if out_of_time():
+        if out_of_time(CANDIDATE_TIMEOUT):  # a reuse check is one verify run, no model call
             raise _OutOfTime
         candidate = replace(earlier.best_candidate, target_gap=gap)
         verification = verify_test(sandbox, repo_path, candidate)
@@ -194,8 +200,8 @@ def run_pipeline(
     start = clock()
     deadline = None if config.deadline_seconds is None else start + config.deadline_seconds
 
-    def out_of_time() -> bool:
-        return deadline is not None and deadline - clock() < CANDIDATE_TIMEOUT
+    def out_of_time(needed: float) -> bool:
+        return deadline is not None and deadline - clock() < needed
 
     checkout_repo(sandbox, repo_path, repo_url, ref, fetch_ref)
     if install_deps:

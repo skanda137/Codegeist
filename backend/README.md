@@ -73,13 +73,15 @@ The numbers assume 5 gaps, 3 attempts each, a 30 s model call, and every sandbox
 | Phase | Bound per step | Worst case without budgets | With budgets |
 |---|---|---|---|
 | Existing suite run with coverage | 300 s (`SUITE_TIMEOUT`) | 300 s | 300 s, not interruptible |
-| Generation and verification | 120 s per verify (`CANDIDATE_TIMEOUT`) + model call | 2430 s (15 attempts x 150 s + 4 reuse checks x 120 s) | stops when less than 120 s is left before 540 s |
+| Model calls | 30 s per request, no SDK retries (`generator.LLM_CALL_TIMEOUT`); 2 calls per attempt (first + repair) | was 3 tries x 90 s = about 271 s per call, about 543 s per attempt: one stalled attempt passed the deadline (963 s simulated) | 60 s per attempt |
+| Generation and verification | 120 s per verify (`CANDIDATE_TIMEOUT`) + model calls | 2430 s (15 attempts x 150 s + 4 reuse checks x 120 s) | an attempt starts only with 180 s left (60 s calls + 120 s verify), a reuse check with 120 s |
 | Mutation score | 20 s per mutant (was 120 s) | 3605 s for 5 verified tests (was) | at most 180 s, and never past the deadline |
-| Whole job | | 2730 s generation path (test), 600 s kill | done by about 540 s + one model call |
+| Whole job | | 2730 s generation path (test), 600 s kill | done by 540 s |
 
-Not covered: the clone (120 s limit, before the job's clock), and a model call that starts with 120 s left
-(the generator can make two calls per attempt, a first one and a repair). The 60 s headroom is meant for these,
-which is INFERRED, not measured.
+The 30 s call timeout is over twice the longest call seen in the evals (at most 13.5 s: gap seconds divided by model
+calls in `docs/evidence/eval_*.csv`, 238 gaps). Not covered: the clone (120 s limit, before the job's clock), and
+httpx's timeout being per read, so a reply that trickles in slowly could take longer (INFERRED). The 60 s headroom
+is meant for these.
 
 ## Run locally (WSL, no key, no model calls)
 

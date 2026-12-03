@@ -94,3 +94,24 @@ def test_cli_writes_partial_json_when_the_deadline_has_passed(monkeypatch, tmp_p
     assert data["counts"]["gaps_found"] == 3
     assert data["counts"]["skipped_time"] == 3
     assert [r["final_status"] for r in data["records"]] == ["skipped_time"] * 3
+
+
+def test_stalled_model_calls_cannot_push_the_job_past_the_deadline(monkeypatch, sim):
+    """Every model call takes its full bound (generator.LLM_CALL_TIMEOUT per try, all tries, first
+    call and repair). An attempt only starts if that plus one verify run still fits."""
+    import generator as g
+    per_attempt = g.LLM_CALL_TIMEOUT * (g.LLM_MAX_RETRIES + 1) * g.LLM_CALLS_PER_ATTEMPT
+    monkeypatch.setattr(sys.modules[__name__], "MODEL", per_attempt)
+    result, seconds = sim(PipelineConfig(max_attempts_per_gap=3, max_gaps=5, deadline_seconds=540))
+    assert seconds <= 540
+    assert result.records[0].final_status == "verified_pass"
+
+
+def test_a_failed_model_call_spends_the_attempt_instead_of_failing_the_job(monkeypatch, sim):
+    """With no SDK retries, connection errors and 5xx must cost one attempt, as timeouts and 429 do."""
+    import httpx
+    import openai
+    req = httpx.Request("POST", "http://127.0.0.1/v1/chat/completions")
+    errors = [openai.APIConnectionError(request=req),
+              openai.InternalServerError("boom", response=httpx.Response(500, request=req), body=None)]
+    assert all(isinstance(e, rp.TRANSIENT_LLM_ERRORS) for e in errors)

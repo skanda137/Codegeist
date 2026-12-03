@@ -384,10 +384,17 @@ def _client():
     from openai import OpenAI  # lazy so tests don't need the package
 
     key, base = _provider()
-    # The SDK retries only connection errors, 408/409/429 and 5xx; auth and
-    # bad-request errors fail on the first call.
-    return OpenAI(base_url=base, api_key=key, max_retries=2)
+    # No SDK retries: the SDK retries timeouts too, so max_retries=2 made one call up to 3 x the
+    # timeout. A failed call spends the attempt instead (run_pipeline.TRANSIENT_LLM_ERRORS), and
+    # the next attempt is the retry, so the job deadline can account for every call.
+    return OpenAI(base_url=base, api_key=key, max_retries=LLM_MAX_RETRIES)
 
+
+# Per request. The longest call in the Oct 23-24 evals was at most 13.5 s (gap seconds / model
+# calls, docs/evidence/eval_*.csv, 238 gaps); 30 s is over twice that.
+LLM_CALL_TIMEOUT = 30
+LLM_MAX_RETRIES = 0
+LLM_CALLS_PER_ATTEMPT = 2  # generate_test: a first call and at most one repair call
 
 # One (model, prompt_tokens, completion_tokens, seconds) per Token Factory call, in
 # order. Read by eval/run_eval.py for token and latency accounting; nothing else.
@@ -405,7 +412,7 @@ def token_factory_llm(model: str, messages: list, temperature: float) -> str:
         temperature=temperature,
         top_p=0.95,
         max_tokens=1800,
-        timeout=90,
+        timeout=LLM_CALL_TIMEOUT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
     usage = getattr(resp, "usage", None)
