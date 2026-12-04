@@ -350,3 +350,15 @@ def test_public_latest_crosses_installations_but_still_needs_the_secret(app_and_
     assert c.get("/public/prs/latest", params=q).status_code == 401
     assert c.get("/public/prs/latest", params=q, headers=H).json()["id"] == job_id
     assert c.get("/public/prs/latest", params={**q, "pr_id": 99}, headers=H).status_code == 404
+
+
+def test_short_head_sha_from_bitbucket_works_end_to_end(app_and_client, fixture_repo):
+    """Bitbucket's PR JSON gives source.commit.hash as 12 hex chars, not 40 (INFERRED from the API;
+    forge-app/README.md assumption 4). The whole path must accept the short form."""
+    app, c = app_and_client
+    short = fixture_repo[2][:12]
+    job_id = c.post("/jobs", json=body(fixture_repo, head_sha=short), headers=H).json()["id"]
+    app.state.worker.run_once()
+    job = c.get(f"/jobs/{job_id}", params={"installation_id": INST}, headers=H).json()
+    assert job["status"] == "done", job["error"]
+    assert job["result"]["counts"]["verified"] == 3
