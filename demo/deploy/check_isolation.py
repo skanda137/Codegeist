@@ -29,7 +29,9 @@ sys.path.insert(0, str(ROOT / "files-c" / "section-a"))
 from sandbox_client import LocalSandboxClient  # noqa: E402
 
 KEY_ENV = "TOKEN_FACTORY_API_KEY"
-KEY_FILE = "/etc/vtga-demo.env"
+# The service key file to probe. The demo service uses /etc/vtga-demo.env; the Forge backend
+# (backend/deploy/vtga-backend.service) uses /etc/vtga-backend.env: set VTGA_KEY_FILE for it.
+KEY_FILE = os.environ.get("VTGA_KEY_FILE", "/etc/vtga-demo.env")
 CHILD_FLAG = "_VTGA_ISOLATION_CHILD"
 STATE_DIR = Path(os.environ.get("VTGA_DB", "/var/lib/vtga/jobs.sqlite3")).parent  # as backend/app.py
 

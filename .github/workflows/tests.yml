@@ -69,3 +69,11 @@ jobs:
       # --ignore-scripts: the tests need no install scripts (iframe-resizer's postinstall stays unapproved).
       - run: npm ci --ignore-scripts
       - run: npm test
+
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # shellcheck is preinstalled on GitHub's Ubuntu runners (INFERRED from the runner image list).
+      - run: shellcheck backend/deploy/setup_vm.sh

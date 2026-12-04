@@ -69,3 +69,11 @@ def test_script_hides_a_real_state_dir():
         assert f"PASS (d) state dir {state}: {state} shows nothing" in r.stdout, r.stdout
     finally:
         shutil.rmtree(state)
+
+
+def test_key_file_is_configurable_for_the_backend_service():
+    """The Forge backend's unit reads /etc/vtga-backend.env; the probe must check that file there."""
+    out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import check_isolation as c; print(c.KEY_FILE)",
+                          str(SCRIPT.parent)], env={**os.environ, "VTGA_KEY_FILE": "/etc/vtga-backend.env"},
+                         capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "/etc/vtga-backend.env"
