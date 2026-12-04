@@ -15,7 +15,8 @@ modules:
   rovo:agent:
     - key: vtga-ship-check
       name: Ship check
-      description: Says whether a Bitbucket pull request's new and changed lines are covered by tests that were verified to run them.
+      description: Says whether a Bitbucket pull request's new and changed lines are
+        covered by tests that were verified to run them.
       prompt: |
         You help a software team decide whether a pull request is tested well enough to ship.
         When the user names a Bitbucket pull request, call the "get PR test status" action with the
@@ -34,13 +35,15 @@ modules:
       name: Get PR test status
       function: getPrTestStatus
       actionVerb: GET
-      description: Returns the latest verified-test analysis of one Bitbucket pull request (counts and still-untested places).
+      description: Returns the latest verified-test analysis of one Bitbucket pull
+        request (counts and still-untested places).
       inputs:
         repoFullName:
           title: Repository
           type: string
           required: true
-          description: The Bitbucket repository as workspace/repo-slug, for example acme-team/billing.
+          description: The Bitbucket repository as workspace/repo-slug, for example
+            acme-team/billing.
         pullRequestId:
           title: Pull request number
           type: integer
@@ -65,4 +68,4 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/3b79d886-d6a9-44a9-9e6d-0b8aa3c4eea2
