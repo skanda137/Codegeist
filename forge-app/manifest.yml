@@ -64,7 +64,7 @@ permissions:
   external:
     fetch:
       backend:
-        - address: vtga-backend.example.com
+        - address: node-bufing-automobiles-apparently.trycloudflare.com
 app:
   runtime:
     name: nodejs22.x
