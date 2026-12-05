@@ -23,3 +23,9 @@ AUDIT_REPORT.md
 # demo site: locally built case repos
 demo/seed_out/
 node_modules/
+
+# Local AI-agent tooling from forge skills install
+forge-app/.claude/
+forge-app/.github/
+forge-app/.mcp.json
+forge-app/.vscode/
