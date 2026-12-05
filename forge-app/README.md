@@ -19,6 +19,20 @@ Status tags: **VERIFIED** = run here. **INFERRED** = from docs or types, not run
 
 Use `forge logs` after each check.
 
+### Result of the first panel load (2026-12-06)
+
+On `billing-demo` PR #1 in the `codegeist936` workspace the panel rendered with: "Something went wrong. The app is not
+configured: VTGA_BACKEND_URL and VTGA_SHARED_SECRET must be set with forge variables set". Reported from a screenshot;
+no `forge logs` were read. In `src/index.js`, `getLatest` runs `readPr` before `settings()` throws that message, so:
+
+| # | Status | What this run shows |
+|---|---|---|
+| 1 | UNKNOWN | `context.installContext` is passed to `query()`, which does not fail when it is missing |
+| 2 | VERIFIED | `prRoute` found the workspace id, repository UUID and PR id, and `requestBitbucket` returned the PR JSON |
+| 3 | UNKNOWN | `getLatest` does not request the diff |
+| 4 | PARTLY VERIFIED | `source.commit.hash` passed the panel's 7-40 hex check. Its length was not observed and the backend was not called |
+| 5 | UNKNOWN | The Rovo action was not run |
+
 ## Before the first deploy
 
 Every value the app needs, and where it goes. Placeholders are in `<angle brackets>`. Never paste a real value into
