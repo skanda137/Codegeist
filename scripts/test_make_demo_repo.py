@@ -26,3 +26,19 @@ def test_refuses_a_non_empty_target(tmp_path):
     with pytest.raises(SystemExit, match="not empty"):
         make_demo_repo.make(tmp_path)
     assert (tmp_path / "x").read_text() == "keep me"
+
+
+def test_target_where_copied_files_look_executable(tmp_path, monkeypatch):
+    """On WSL's /mnt/c every copied file reads as 100755, which blocked `git checkout main`."""
+    real_copytree = make_demo_repo.shutil.copytree
+
+    def copytree_like_drvfs(src, dst, *args, **kwargs):
+        result = real_copytree(src, dst, *args, **kwargs)
+        for path in Path(dst).glob("*.py"):
+            path.chmod(0o755)
+        return result
+
+    monkeypatch.setattr(make_demo_repo.shutil, "copytree", copytree_like_drvfs)
+    repo = make_demo_repo.make(tmp_path / "billing-demo")
+    assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+    assert git(repo, "status", "--porcelain") == ""

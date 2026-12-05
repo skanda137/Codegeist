@@ -37,6 +37,8 @@ def make(target: Path) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         built, _diff, _sha = build_fixture_repo(Path(tmp))
         shutil.copytree(built, target, dirs_exist_ok=True)
+    # On WSL's /mnt/c every file looks executable, so git would see mode changes and refuse the checkout.
+    git(target, "config", "core.fileMode", "false")
     git(target, "branch", "-M", HEAD)
     git(target, "branch", BASE, f"{HEAD}~1")
     git(target, "checkout", "-q", BASE)
