@@ -87,7 +87,9 @@ is meant for these.
 
 ```bash
 export VTGA_SHARED_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
-export VTGA_GENERATOR=stub VTGA_DB=$HOME/vtga-backend/jobs.sqlite3 VTGA_RUNS_DIR=$HOME/vtga-backend/runs
+# The runs dir must be outside the database's folder: that folder is hidden from the sandbox,
+# and every job fails with "hidden path ... contains the sandbox workdir" if the runs are inside it.
+export VTGA_GENERATOR=stub VTGA_DB=$HOME/vtga-backend/state/jobs.sqlite3 VTGA_RUNS_DIR=$HOME/vtga-backend/runs
 $PY -m uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8100
 curl -s localhost:8100/healthz
 ```
