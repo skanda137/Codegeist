@@ -66,6 +66,14 @@ jobs:
         with:
           node-version: "22"   # manifest.yml runtime: nodejs22.x
 
+      # Quick-tunnel hosts die when the tunnel stops; they may be deployed to development but never committed.
+      - name: Egress address is not a quick-tunnel host
+        run: |
+          if grep -nE 'address:[[:space:]]*[^[:space:]]*trycloudflare\.com[[:space:]]*$' manifest.yml; then
+            echo "manifest.yml lists a trycloudflare.com host. Restore the placeholder before committing."
+            exit 1
+          fi
+
       # --ignore-scripts: the tests need no install scripts (iframe-resizer's postinstall stays unapproved).
       - run: npm ci --ignore-scripts
       - run: npm test
