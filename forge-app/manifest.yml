@@ -64,7 +64,7 @@ permissions:
   external:
     fetch:
       backend:
-        - address: lower-though-tax-checklist.trycloudflare.com
+        - address: format-divx-informational-retreat.trycloudflare.com
 app:
   runtime:
     name: nodejs22.x
