@@ -64,7 +64,7 @@ permissions:
   external:
     fetch:
       backend:
-        - address: vtga-backend.example.com
+        - address: cleared-vhs-gap-seekers.trycloudflare.com
 app:
   runtime:
     name: nodejs22.x
