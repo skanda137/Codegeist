@@ -64,7 +64,7 @@ permissions:
   external:
     fetch:
       backend:
-        - address: cleared-vhs-gap-seekers.trycloudflare.com
+        - address: lower-though-tax-checklist.trycloudflare.com
 app:
   runtime:
     name: nodejs22.x
