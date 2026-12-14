@@ -33,6 +33,26 @@ no `forge logs` were read. In `src/index.js`, `getLatest` runs `readPr` before `
 | 4 | PARTLY VERIFIED | `source.commit.hash` passed the panel's 7-40 hex check. Its length was not observed and the backend was not called |
 | 5 | UNKNOWN | The Rovo action was not run |
 
+### Result of the first analysis run (2026-12-12, development, stub generator)
+
+On the same PR the panel button started a job on the backend and the panel showed 3 verified gaps (reported from a
+screenshot). The backend log has these lines for it (installation id and client IP shortened):
+
+```text
+POST /jobs HTTP/1.1" 202 Accepted
+GET /jobs/<job id>?installation_id=ari%3Acloud%3Abitbucket%3A%3Aworkspace%2F<workspace uuid> HTTP/1.1" 200 OK
+```
+
+| # | Status | What this run shows |
+|---|---|---|
+| 1 | VERIFIED | `context.installContext` was present: `jobRequest` throws without it, and the job was accepted. Its value is `ari:cloud:bitbucket::workspace/<uuid>` |
+| 3 | VERIFIED | `startAnalysis` read the diff with `requestBitbucket` and the backend accepted it (`jobRequest` rejects an empty diff); the 3 expected gaps were found |
+| 4 | VERIFIED | The backend accepted the `head_sha` Forge sent (`POST /jobs` 202; the backend requires 7-40 hex characters). That PR's head is `84df6649a4c0`, 12 characters, from Bitbucket's public API |
+| 5 | UNKNOWN | The Rovo action has not run |
+
+`forge logs` was not usable in this run (the CLI reported an expired API token), so the Forge side is shown only by the
+backend's log and the panel. The tests were written by the stub generator; no model was called.
+
 ## Before the first deploy
 
 Every value the app needs, and where it goes. Placeholders are in `<angle brackets>`. Never paste a real value into

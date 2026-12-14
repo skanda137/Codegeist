@@ -98,3 +98,12 @@ test('gaps skipped by the time budget are labelled and counted with skipped', ()
   const job = { status: 'done', repo_full_name: 'acme-team/billing', pr_id: 7, head_sha: 'abc1234', result: partial };
   assert.match(shipStatus(job), /Not safe to call fully tested.*b\.py, lines 20-21/);
 });
+
+test('a gap closed by an earlier gap reads as a place, not the internal label', () => {
+  const view = (covered_by) => recordView({ ...result.records[0], final_status: 'verified_pass', covered_by, attempts: [] });
+  assert.equal(view('billing.py:5 (in calculate_discount) [partial_branch]').reusedFrom, 'billing.py line 5');
+  assert.equal(view('billing.py:8-9 (in calculate_discount) [uncovered]').reusedFrom, 'billing.py lines 8-9');
+  assert.equal(view('billing.py:14 [uncovered]').reusedFrom, 'billing.py line 14');
+  assert.equal(view('something unexpected').reusedFrom, 'something unexpected');
+  assert.equal(view(null).reusedFrom, null);
+});

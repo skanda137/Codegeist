@@ -57,6 +57,15 @@ const STATUS = {
   skipped_time: { text: 'Skipped (time budget)', appearance: 'default' },
 };
 
+// The backend sends the earlier gap as its internal label: "file:5 (in fn) [partial_branch]" or "file:8-9 [uncovered]".
+// Show a place instead; anything unrecognised is shown as it came.
+export function describeCoveredBy(label) {
+  if (!label) return null;
+  const m = /^(.+?):(\d+)(?:-(\d+))?(?: \(in [^)]*\))? \[[a-z_]+\]$/.exec(String(label));
+  if (!m) return label;
+  return `${m[1]} ${m[3] ? `lines ${m[2]}-${m[3]}` : `line ${m[2]}`}`;
+}
+
 export function recordView(record) {
   const g = record.gap;
   const lines = g.start_line === g.end_line ? `line ${g.start_line}` : `lines ${g.start_line}-${g.end_line}`;
@@ -73,7 +82,7 @@ export function recordView(record) {
     why,
     statusText: status.text,
     statusAppearance: status.appearance,
-    reusedFrom: record.covered_by,
+    reusedFrom: describeCoveredBy(record.covered_by),
     test: verifiedAttempt?.code ?? null,
     tier: verifiedAttempt?.tier ?? null,
     attempts: (record.attempts ?? []).length,
