@@ -85,7 +85,7 @@ held-out run covers 3 repos, 23 gaps and 3 repeats (69 gap-runs).
 |---|---|---|---|---|---|
 | A, pre-fix, seeded | 59 | 28 | 18 (31%) | 46 (78%) | 13 |
 | B, pre-fix, seeded | 56 | 31 | 14 (25%) | 47 (84%) | 9 |
-| C, post-fix, seeded, **in-sample** | 54 | 33 | 37 (69%) | 54 (100%) | 0 |
+| C, post-fix, seeded, **in-sample** | 54 | 33 | 37 (69%) | 54 (all, in-sample) | 0 |
 | Held-out, post-fix, **repos written by the same agent that fixed the generator** | 69 | 0 | 36 (52%) | 61 (88%) | 8 |
 
 Percentages are of the model-written gap-runs. Runs A and B found two bugs in our own

@@ -1,7 +1,17 @@
-# Devpost draft (Codegeist 2026), DRAFT, Dec 5
+# Devpost text (Codegeist 2026), DRAFT
 
-Every number below must be re-checked against `docs/evidence` before submission (P9). `[CHECK]` marks a claim
-not yet verified for the Forge version.
+Numbers were checked against `docs/evidence` on 2026-12-14 (review table: `docs/submission/NUMBERS_CHECK.md`).
+Nothing below may be claimed as working until its line in the checklist is ticked.
+
+## Checklist before submitting (delete this block from the Devpost text)
+
+- [ ] Backend running on the VM over HTTPS, `curl https://<host>/healthz` from another network answers
+- [ ] **One real-model job** through the Forge app on a PR (the only run so far used the stub generator); record gaps, verified count, seconds, calls
+- [ ] A second Atlassian account installed the app from the share link (panel visible; later, a job)
+- [ ] Rovo "Ship check" answered once with a real result, **or** delete the bonus-prize lines below
+- [ ] Video under 5 minutes, public on YouTube; paste its URL
+- [ ] Judge script cold-tested by someone who did not write it
+- [ ] Repository URL and install link pasted in; `grep` for the banned phrases (list in `NUMBERS_CHECK.md`) returns nothing
 
 ## Name
 Verified Test Gaps: tests that prove they ran the code your PR changed
@@ -22,42 +32,71 @@ after they ran in a sandbox and actually executed those lines.
   PR is correct.
 
 ## Why
-Coverage percentages are easy to game. Atlassian's own write-up of agent-written tests reports coverage going up
-while the mocks were noise `[CHECK: quote exactly or drop]`. A green test that never runs the new lines proves
-nothing. We reject such tests by construction, and we show the evidence.
+Coverage percentages are easy to game, and a green test that never runs the new lines proves nothing. We
+reject such tests by construction, and we show the evidence for each one.
 
 ## How we built it
-- Forge app (UI Kit panel, resolvers, `rovo:agent` and an action) reads the PR and its diff with
-  `requestBitbucket` and sends only identifiers and the diff to our backend over HTTPS with a shared secret.
+- Forge app (UI Kit panel on `bitbucket:repoPullRequestOverviewPanel`, resolvers, `rovo:agent` and an action) reads the PR and
+  its diff with `requestBitbucket` and sends only identifiers and the diff to our backend over HTTPS with a shared secret.
 - Python backend (FastAPI, SQLite job queue): clones public Bitbucket repos on the host, then runs every repo
   and test command inside bubblewrap (no network, read-only host, secrets scrubbed, state directory hidden).
 - Limits that survive restarts: per installation, global per day, a job deadline that returns partial results
   rather than nothing, and a 30 s cap per model request.
 
+## How it meets the Forge requirement
+The app is a Forge app: the panel and the Rovo agent are Forge modules, the Bitbucket data is read through Forge's
+`requestBitbucket`, and the egress to our backend is declared in `manifest.yml`. The heavy work (clone, run the
+repository's tests, call the model, run candidate tests in a sandbox) cannot run inside a Forge function, so it runs on
+our own server. That server is outside Atlassian's platform, and the app is not eligible for Runs on Atlassian.
+
 ## Results (measured, with caveats)
-| Set | Gaps attempted | Closed | Closed by Nano on attempt 1 | Note |
+| Set | Gap-runs where the model wrote a test | Closed | Closed by Nano on attempt 1 | Note |
 |---|---|---|---|---|
-| Seeded repos, run C | 54 | 54 | 37 | **in-sample**: the fixes were found on these repos |
+| Seeded repos, run C | 54 | 54 | 37 (69%) | **in-sample**: the fixes were found on these repos |
 | Held-out repos | 69 | 61 (88%) | 36 (52%) | **not independent**: written by the same AI agent that fixed the generator |
-| Independent real-repo PRs | `[P7]` | | | PRs picked by a person, PR tests dropped |
+| Real public repos, PR tests dropped | 1 | 1 | 1 | n = 1; an evaluation on PRs chosen by a person was **not run** |
+
 Mutation check on run C's verified tests: 99 of 147 mutants killed (67%, a lower bound: survivors include
-equivalent mutants).
+equivalent mutants). Verified means "passes, runs the gap, asserts a non-constant value"; it does not mean the test
+catches every bug.
+
+## Accomplishments we are proud of
+- A real Bitbucket pull request, through the Forge panel and our backend, to 3 verified tests with the untaken branch
+  named and a mutation score (2026-12-12, with the offline stub generator; not yet with the real model through Forge).
+- Our own evals found two bugs in our pipeline rather than in the model, and fixing them moved Nano's
+  first-attempt rate from 25-31% to 69% (in-sample).
+- A canary test found that code under test could read the backend's job database; it is hidden inside the sandbox now,
+  and the test stays (`backend/tests/test_backend.py`).
 
 ## Challenges
-- Two bugs that the evals found in our own pipeline, not in the model: generated tests missing `import pytest`, and
-  a prompt with unnumbered code. Fixing them took Nano's first-attempt rate from 25-31% to 69% (in-sample).
-- A cross-tenant leak we found with a canary test: code under test could read the job database. Fixed by hiding
-  the state directory inside the sandbox.
+- Two bugs that the evals found in our own pipeline: generated tests missing `import pytest`, and a prompt with
+  unnumbered code.
+- Forge details we could only learn by deploying: which context fields exist on Bitbucket (4 of 5 runtime
+  assumptions checked on a real PR; the Rovo action's inputs are not yet).
+- Keeping a laptop tunnel alive for development; the hosted backend replaces it.
+
+## What we learned
+- Evidence labels matter: the same fix looks like 69% on the repos it was found on and 52% on new ones. We label each row.
+- A sandbox is part of the product, not a detail: the first thing the canary test found was our own leak.
+
+## What's next
+- An evaluation on pull requests that a person chose, not an agent.
+- Forge Remote with invocation-token validation instead of a shared secret.
+- Private repositories, and languages other than Python.
+
+## Testing instructions
+`docs/codegeist/JUDGE_SCRIPT.md`: three steps, a Bitbucket team workspace you administer, and the install link.
 
 ## Existing project disclosure
-The verification engine and eval harness were built for the Nebius x NVIDIA hackathon (Oct 2026; repo
-`github.com/skanda137/NVIDIA`, boundary commit `95eef4e`). For Codegeist we built on Forge: the Bitbucket PR panel,
-the Rovo agent and action, the job API and its limits, the Bitbucket staging path, the mutation score, the job
-deadline and the hardening. See the README's Provenance section for the exact list.
+The verification engine and eval harness were built for the Nebius x NVIDIA hackathon (Oct 2026; repository
+`github.com/skanda137/NVIDIA`, base `95eef4e`, recorded in `docs/IMPORTS.md`). This repository started as an import of that
+project on 2026-11-30. For Codegeist we built the Forge app (Bitbucket PR panel, Rovo agent and action), the job API and its
+limits, the Bitbucket clone path, the mutation score, the job deadline, the sandbox hardening, CI and the VM setup. See the
+README's Provenance section for the exact list.
 
 ## Privacy
 The PR's diff and source code are sent to Nebius Token Factory for the model calls. Only public repositories are
 accepted.
 
 ## Category and bonus
-Apps for Software Teams. Bonus: Best Agents (`rovo:agent` and `rovo:action`).
+Apps for Software Teams. Bonus: Best Agents (`rovo:agent` and `rovo:action`), **only if the Rovo checklist item is done**.
