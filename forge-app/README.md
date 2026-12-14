@@ -72,6 +72,30 @@ Forge variables are per environment (development by default). For another enviro
 `forge deploy`, and installs may have to be upgraded (`forge install --upgrade`) (INFERRED).
 Check: `forge variables list` shows both names, and the secret's value is hidden.
 
+## Production deploy (placeholders only; INFERRED until run, except where tagged)
+
+`<host>` is the backend's fixed name, for example `<label>.<region>.cloudapp.azure.com`
+(`backend/deploy/VM_RUNBOOK.md` step 7). The secret is read from a file so it is never typed, printed or put in a
+command line (the Forge CLI refuses an encrypted value as an argument: VERIFIED, 2026-12-12). Never commit
+`manifest.yml` with a development tunnel host in it: CI rejects `trycloudflare.com`.
+
+```powershell
+cd forge-app
+# 1. manifest.yml: permissions.external.fetch.backend -> - address: <host>   (no scheme, no path)
+forge.cmd lint
+# 2. variables for the PRODUCTION environment (-e production)
+forge.cmd variables set -e production VTGA_BACKEND_URL https://<host>
+cmd /c "type \\wsl.localhost\Ubuntu-24.04\home\<wsl user>\vtga-prod-secret.txt | forge.cmd variables set -e production --encrypt --read-secret-value VTGA_SHARED_SECRET"
+forge.cmd variables list -e production        # both names listed; the secret shows as ****
+# 3. deploy, then upgrade the installs (an egress change is a major version)
+forge.cmd deploy -e production --non-interactive --approve MAJOR_VERSION_RULE
+forge.cmd install --upgrade -e production --product bitbucket --site https://bitbucket.org/<workspace>/ --non-interactive
+```
+
+Variables only reach a deployment made after they are set (VERIFIED: the CLI says so). Installs made from the share link
+are upgraded by their own workspace admins; expect one confirmation prompt (INFERRED). After the deploy, restore the
+placeholder in `manifest.yml` only if you do not want the host in git; a fixed domain is not a secret and may stay.
+
 ## Setup
 
 ```powershell

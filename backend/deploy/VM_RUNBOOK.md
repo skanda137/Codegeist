@@ -13,33 +13,48 @@ container, not on Azure.
 ## 0. What you need
 
 - An Ubuntu 24.04 VM you can SSH into (Azure for Students: a B2s-class size, 2 vCPU / 4 GB, is plenty; INFERRED).
-  Inbound: SSH only. The backend listens on 127.0.0.1; nothing else is opened.
+  The backend listens on 127.0.0.1 only. With option A in step 7 the VM also accepts inbound **80 and 443** (Caddy);
+  nothing else is opened except SSH.
 - A **freshly issued** Token Factory key. Revoke any key that was ever pasted into a chat or a file.
-- The shared secret: generate it once and keep it in your password manager:
-  `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. The same value goes into the VM's key file and into
-  `forge variables set --encrypt VTGA_SHARED_SECRET`.
-- A way to give the backend a fixed HTTPS address (step 7).
+- The shared secret, **generated into a file so nobody has to read it** (on your laptop, in an Ubuntu/WSL window):
+
+  ```bash
+  umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(32), end="")' > ~/vtga-prod-secret.txt
+  ```
+
+  The same file feeds `forge variables set --encrypt` (step 8) and, copied to the VM, the key file (step 2).
+- A fixed HTTPS address for the backend (step 7).
 
 ## 1. Copy the script to the VM and run it
 
 ```bash
 curl -fsSLo setup_vm.sh https://raw.githubusercontent.com/<owner>/<repo>/<branch>/backend/deploy/setup_vm.sh
 less setup_vm.sh                      # read it before running anything as root
-sudo bash setup_vm.sh https://github.com/<owner>/<repo>.git <branch>
+sudo bash setup_vm.sh https://github.com/<owner>/<repo>.git <branch> <label>.<region>.cloudapp.azure.com
 ```
+
+The third argument is the VM's Azure DNS name (step 7, option A). It installs Caddy and writes the Caddyfile. Leave it
+off if you use a Cloudflare tunnel instead. To see what Caddy would be given, with no root and no changes:
+`bash setup_vm.sh --print-caddyfile <label>.<region>.cloudapp.azure.com`.
 
 It stops with `STOP: ...` on the first failure. In particular it stops if bubblewrap cannot create a sandbox for
 `vtga`, and if the offline tests fail. Do not work around either one.
 
 ## 2. Fill in the key file (never on a command line)
 
+The secret, without ever showing it. From the laptop: `scp ~/vtga-prod-secret.txt <vm>:/tmp/vtga-secret.txt`. On the VM:
+
 ```bash
-sudoedit /etc/vtga-backend.env
+sudo python3 -c "import re,sys; p=sys.argv[2]; s=open(sys.argv[1]).read().strip(); t=open(p).read(); open(p,'w').write(re.sub(r'(?m)^VTGA_SHARED_SECRET=.*$', lambda m: 'VTGA_SHARED_SECRET='+s, t))" /tmp/vtga-secret.txt /etc/vtga-backend.env
+shred -u /tmp/vtga-secret.txt
+sudoedit /etc/vtga-backend.env        # the Token Factory key and model ids; the secret line is already filled
 ```
 
-Fill `VTGA_SHARED_SECRET`, `TOKEN_FACTORY_API_KEY` and the three `TOKEN_FACTORY_MODEL_*` ids (the same ids as your
-laptop's `.env`). Keep `VTGA_GENERATOR=llm`. The file stays `root:root 0600`: systemd reads it as root, and
-generated tests running as `vtga` cannot (probe (c) below).
+The first command replaces only the `VTGA_SHARED_SECRET=` line and keeps the file's mode (VERIFIED on temp files with
+fake values, not on the VM). Then `sudoedit` the rest: `TOKEN_FACTORY_API_KEY` and the three `TOKEN_FACTORY_MODEL_*` ids
+(the same ids as your laptop's `.env`). Keep `VTGA_GENERATOR=llm`. The file stays `root:root 0600`: systemd reads it as
+root, and generated tests running as `vtga` cannot (probe (c) below). Delete `~/vtga-prod-secret.txt` on the laptop
+after step 8, or keep it in a place only you can read.
 
 ## 3. Isolation probes, as the service user (required)
 
@@ -78,28 +93,57 @@ sudo systemctl restart vtga-backend && curl -s 127.0.0.1:8100/healthz
 
 ## 7. HTTPS on a fixed name (pick one)
 
-The Forge manifest must list the backend's domain, and a domain change means a redeploy, so it must not change
-during judging.
+The Forge manifest must list the backend's domain, and a domain change means a redeploy and an install upgrade, so it
+must not change during judging.
 
-- **A. Named Cloudflare Tunnel on your own domain (recommended; INFERRED).** You need a domain on Cloudflare; the
-  GitHub Student Pack's free `.me` domain works. Steps: install `cloudflared` from Cloudflare's apt repo, then
-  `cloudflared tunnel login`, `cloudflared tunnel create vtga`,
-  `cloudflared tunnel route dns vtga api.<your-domain>`. The config maps `api.<your-domain>` to
-  `http://127.0.0.1:8100`. Then run `sudo cloudflared service install`. No inbound port is opened.
-- **B. No domain:** a quick tunnel (`cloudflared tunnel --url http://127.0.0.1:8100`) gives a random
-  `trycloudflare.com` name that changes on every restart. Fine for a demo afternoon, **not** for judging.
+### A. Azure DNS name + Caddy (no domain to buy)
 
-Check from a different network: `curl -s https://api.<your-domain>/healthz`.
+Sources are in `notes/VM_DOMAIN_NOTE.md`. Tags: VERIFIED = a page says it; INFERRED = not tested.
 
-## 8. Point the Forge app at it (on your laptop; the `-e` flags are INFERRED, so check `forge variables set --help`)
+1. **DNS label.** Azure portal → the VM → **Overview** → **DNS name** → **Configure** (INFERRED click path; the doc says
+   VM → Properties → "DNS name label", VERIFIED: https://learn.microsoft.com/en-us/azure/virtual-machines/create-fqdn).
+   Enter a label such as `vtga-skanda`, then **Save**. The name is `<label>.<region>.cloudapp.azure.com`, and labels
+   "must be unique within its Azure location" (VERIFIED: public-ip-addresses doc).
+2. **Keep the address stable.** The VM's public IP must be a **Standard** SKU, which is static only (VERIFIED: Basic SKU
+   was retired on 2025-09-30). Check the IP resource → **Configuration**.
+3. **Ports 80 and 443.** VM → **Networking** → **Network settings** → **Create port rule** → **Inbound port rule**:
+   destination port ranges `80,443`, protocol TCP, action Allow, priority between 100 and 4096 (VERIFIED: NSG rule
+   model). Creating the VM with HTTP and HTTPS ticked already does this; confirm the rules exist. Port 80 is needed for
+   the certificate challenge.
+4. **Caddy.** `setup_vm.sh ... <label>.<region>.cloudapp.azure.com` (step 1) installs Caddy from its official apt
+   repository (VERIFIED: https://caddyserver.com/docs/install) and writes `/etc/caddy/Caddyfile` with exactly the site
+   name and `reverse_proxy 127.0.0.1:8100`. The docs page does not name the config path (INFERRED); the script stops if
+   `systemctl cat caddy` does not mention it. Caddy gets and renews the certificate on its own.
+5. **Check, from the laptop (a different network from the VM):** `curl -s https://<label>.<region>.cloudapp.azure.com/healthz`.
+   It answers 502 until the backend is started in step 5, and may take a minute after the first start while Caddy
+   obtains the certificate. Without the backend secret, `curl -s -o /dev/null -w '%{http_code}\n' https://<host>/prs/latest?installation_id=x\&repo_full_name=a/b\&pr_id=1`
+   must print 401.
 
-```powershell
-# manifest.yml: permissions.external.fetch.backend -> - address: api.<your-domain>
-forge variables set -e production VTGA_BACKEND_URL https://api.<your-domain>
-forge variables set -e production --encrypt VTGA_SHARED_SECRET <the secret from step 0>
-forge deploy -e production
-forge install --upgrade -e production      # if the egress change asks for it
-```
+**Risk to know about (INFERRED):** `cloudapp.azure.com` is not in the Public Suffix List (checked on 2026-12-06,
+list version 2026-12-04), so Let's Encrypt may count every `*.cloudapp.azure.com` name as one registered domain with
+a limit of 50 certificates per 7 days shared by all Azure users. If the first certificate is refused, Caddy falls back
+to ZeroSSL, its other default CA (VERIFIED: https://caddyserver.com/docs/automatic-https). Read the failure with
+`sudo journalctl -u caddy --since "10 min ago" --no-pager`. Do not test against Let's Encrypt's staging CA for the
+final setup: its certificates are not trusted, so Forge could not call the backend.
+
+### B. Named Cloudflare Tunnel on your own domain (INFERRED)
+
+You need a domain on Cloudflare; the GitHub Student Pack's free `.me` domain works. Install `cloudflared` from
+Cloudflare's apt repo, then `cloudflared tunnel login`, `cloudflared tunnel create vtga`,
+`cloudflared tunnel route dns vtga api.<your-domain>`. The config maps `api.<your-domain>` to `http://127.0.0.1:8100`.
+Then `sudo cloudflared service install`. No inbound port is opened. Do not pass the hostname argument to
+`setup_vm.sh` in this case.
+
+### C. Quick tunnel (demo only)
+
+`cloudflared tunnel --url http://127.0.0.1:8100` gives a random `trycloudflare.com` name that changes on every restart
+(and on every laptop or WSL reboot). **Not** for judging.
+
+## 8. Point the Forge app at it (on your laptop)
+
+The exact production commands, with placeholders, are in `forge-app/README.md`, section "Production deploy". In short:
+manifest egress = the host from step 7, `VTGA_BACKEND_URL` and the secret as production variables (the secret read from
+the file with `--read-secret-value`), then `forge deploy -e production` and `forge install --upgrade -e production`.
 
 ## 9. Watch during judging
 
@@ -113,3 +157,9 @@ forge install --upgrade -e production      # if the egress change asks for it
 
 systemd start, restart survival, the Cloudflare tunnel, reachability from outside, the Azure VM itself, and a live
 job with the real model on the VM.
+
+Added with option A (2026-12-14) and **tested only as far as this**: `bash -n`, shellcheck 0.11.0 (clean), the
+`--print-caddyfile` dry run (the exact Caddyfile, and seven refused host names including one with a newline) and the
+secret-line one-liner on temp files. **Not tested:** the Caddy install itself, `systemctl cat caddy` showing
+`/etc/caddy/Caddyfile`, `caddy validate`, the `ufw` branch, certificate issuance, the Azure DNS label, the NSG rules,
+and the Azure portal click paths.
