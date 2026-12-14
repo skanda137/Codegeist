@@ -42,3 +42,50 @@ def test_target_where_copied_files_look_executable(tmp_path, monkeypatch):
     repo = make_demo_repo.make(tmp_path / "billing-demo")
     assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
     assert git(repo, "status", "--porcelain") == ""
+
+
+@pytest.fixture(autouse=True)
+def identity(tmp_path, monkeypatch):
+    """A git identity for the person running the script; CI runners have none."""
+    cfg = tmp_path / "gitconfig"
+    cfg.write_text("[user]\n\tname = Real Person\n\temail = real@example.org\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(cfg))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    return cfg
+
+
+def authors(repo):
+    return set(git(repo, "log", "--all", "--format=%an <%ae> | %cn <%ce>").strip().splitlines())
+
+
+def test_commits_are_made_by_the_person_running_it_not_the_fixture(tmp_path, identity):
+    repo = make_demo_repo.make(tmp_path / "billing-demo")
+    assert authors(repo) == {"Real Person <real@example.org> | Real Person <real@example.org>"}
+
+
+def test_no_git_identity_stops_before_building_anything(tmp_path, monkeypatch):
+    empty = tmp_path / "empty-gitconfig"
+    empty.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    with pytest.raises(SystemExit, match="user.name"):
+        make_demo_repo.make(tmp_path / "billing-demo")
+    assert not (tmp_path / "billing-demo").exists()
+
+
+@pytest.mark.parametrize("demo, head, module", [
+    ("inventory", "feature/stock-tools", "inventory.py"),
+    ("textkit", "feature/text-tools", "textkit.py"),
+])
+def test_seeded_demos_give_a_pr_between_two_branches(tmp_path, identity, demo, head, module):
+    repo = make_demo_repo.make(tmp_path / f"{demo}-demo", demo=demo)
+    assert set(git(repo, "branch", "--format=%(refname:short)").split()) == {"main", head}
+    assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+    assert git(repo, "status", "--porcelain") == ""
+    assert module in git(repo, "diff", "--name-only", f"main...{head}").split()
+    assert authors(repo) == {"Real Person <real@example.org> | Real Person <real@example.org>"}
+
+
+def test_unknown_demo_is_refused(tmp_path, identity):
+    with pytest.raises(SystemExit, match="unknown demo"):
+        make_demo_repo.make(tmp_path / "x", demo="nope")
