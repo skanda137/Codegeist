@@ -83,7 +83,7 @@ private repository (available on request). The import is recorded in [docs/IMPOR
 | Real Nemotron through the Forge app | **Not yet run** (UNKNOWN until the VM is up) | not yet |
 | Install from the share link by a second account | **Not yet done** | not yet |
 | Rovo agent answering | **Not yet run** | not yet |
-| Hosted backend for judging | **Not yet running** (the [runbook](backend/deploy/VM_RUNBOOK.md) is written; the VM is not created) | not yet |
+| Hosted backend for judging | Running over HTTPS on an Azure VM since 2026-12-16; isolation probes pass. The Forge app does not point at it yet | [runbook, verified on the VM](backend/deploy/VM_RUNBOOK.md#verified-on-the-azure-vm-2026-12-16) |
 
 ## Quick start
 

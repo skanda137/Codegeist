@@ -153,13 +153,19 @@ the file with `--read-secret-value`), then `forge deploy -e production` and `for
 - If the VM must go down: the panel shows "The analysis service is unreachable right now". That is the honest
   state, so never put replays in its place.
 
+## Verified on the Azure VM (2026-12-16)
+
+Azure VM, Ubuntu 24.04.5, 2 vCPU / 3.8 GiB, East Asia, branch `feat/judge-polish`.
+
+- `setup_vm.sh` with the DNS-name argument finished with no `STOP:`, including the Caddy install; its offline tests
+  gave 247 passed, 1 skipped.
+- Certificate issued and valid as seen from a laptop outside Azure; `/healthz` answers 200 with `generator: llm`.
+- `POST /jobs` without the secret: 401. With it, a job for a nonexistent repository ended in a clear error.
+- `systemctl enable --now` started the service; `jobs_today` was 1 before and after a restart.
+- `check_isolation.py` as `vtga`: (a) to (d) PASS, (c) "permission denied", (d) rerun with the state directory present.
+- The three model ids match the names Token Factory lists, and each tier answered one short call.
+
 ## Not verified
 
-systemd start, restart survival, the Cloudflare tunnel, reachability from outside, the Azure VM itself, and a live
-job with the real model on the VM.
-
-Added with option A (2026-12-14) and **tested only as far as this**: `bash -n`, shellcheck 0.11.0 (clean), the
-`--print-caddyfile` dry run (the exact Caddyfile, and seven refused host names including one with a newline) and the
-secret-line one-liner on temp files. **Not tested:** the Caddy install itself, `systemctl cat caddy` showing
-`/etc/caddy/Caddyfile`, `caddy validate`, the `ufw` branch, certificate issuance, the Azure DNS label, the NSG rules,
-and the Azure portal click paths.
+A VM reboot, certificate renewal, the Cloudflare tunnel, the `ufw` branch (ufw is inactive on this image), a live
+analysis with the real model, and the Forge app calling this host.
