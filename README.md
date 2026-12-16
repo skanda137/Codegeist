@@ -60,9 +60,8 @@ flowchart LR
 ### Provenance
 
 This repository started on 2026-11-30 as an import of the earlier Nebius x NVIDIA hackathon
-project, so the first three commits contain the verification engine and the demo site. Its base is
-`demo-site` @ `95eef4e` of `github.com/skanda137/NVIDIA` ([docs/IMPORTS.md](docs/IMPORTS.md)); that commit is not
-in this repository's history.
+project, so the first three commits contain the verification engine and the demo site. The earlier history is in a
+private repository (available on request). The import is recorded in [docs/IMPORTS.md](docs/IMPORTS.md).
 
 - **Existing before Codegeist:** gap finding from coverage and the diff (`files-c/section-a`), test generation and
   the retry ladder (`files-c/section-b`, `section-c`), the bubblewrap sandbox client, the eval harness
@@ -74,17 +73,17 @@ in this repository's history.
 
 ## Status
 
-| Part | State |
-|---|---|
-| Gap finding + verification (`files-c/section-a`) | Real pytest + coverage; seeded repos and 4 real public repos (see [Results](#results)) |
-| Test generation with Nemotron on Nebius Token Factory (`files-c/section-b`) | Live eval: 3 seeded runs over 87 gap-runs each, a held-out run and real repos (see [Results](#results)) |
-| Orchestration, retry loop, report, CLI (`files-c/section-c`) | `--pr-url`, `--base-ref` and `--diff-file` run live from a fresh clone |
-| Sandbox (`bwrap`) | Read-only root, private `/tmp`, no network, host home and Windows drives hidden; tested |
-| Forge panel and backend (`forge-app/`, `backend/`) | Panel to backend to 3 verified gaps on a real Bitbucket pull request, **with the stub generator, 2026-12-12**; 262 Python and 12 panel tests; CI |
-| Real Nemotron through the Forge app | **Not yet run** (UNKNOWN until the VM is up) |
-| Install from the share link by a second account | **Not yet done** |
-| Rovo agent answering | **Not yet run** |
-| Hosted backend for judging | **Not yet running** (the runbook is written; the VM is not created) |
+| Part | State | Evidence |
+|---|---|---|
+| Gap finding + verification (`files-c/section-a`) | Real pytest + coverage; seeded repos and 4 real public repos (see [Results](#results)) | [real repos](docs/evidence/real_repos_2026-10-24.md), tests in `files-c/section-a` |
+| Test generation with Nemotron on Nebius Token Factory (`files-c/section-b`) | Live eval: 3 seeded runs over 87 gap-runs each, a held-out run and real repos (see [Results](#results)) | [run C](docs/evidence/eval_2026-10-24_runC.md), [held-out](docs/evidence/eval_2026-10-24_heldout.md) |
+| Orchestration, retry loop, report, CLI (`files-c/section-c`) | `--pr-url`, `--base-ref` and `--diff-file` run live from a fresh clone | [PR run](docs/evidence/real_mahmoud_boltons_pull_453_droptests.md), tests in `files-c/section-c` |
+| Sandbox (`bwrap`) | Read-only root, private `/tmp`, no network, host home and Windows drives hidden; tested | `demo/deploy/check_isolation.py`, `backend/tests/test_backend.py` |
+| Forge panel and backend (`forge-app/`, `backend/`) | Panel to backend to 3 verified gaps on a real Bitbucket pull request, **with the stub generator, 2026-12-12**; 267 Python and 12 panel tests; CI | [first analysis run](forge-app/README.md) (a screenshot and the backend log, not committed) |
+| Real Nemotron through the Forge app | **Not yet run** (UNKNOWN until the VM is up) | not yet |
+| Install from the share link by a second account | **Not yet done** | not yet |
+| Rovo agent answering | **Not yet run** | not yet |
+| Hosted backend for judging | **Not yet running** (the [runbook](backend/deploy/VM_RUNBOOK.md) is written; the VM is not created) | not yet |
 
 ## Quick start
 

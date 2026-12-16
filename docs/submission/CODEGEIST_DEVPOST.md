@@ -88,9 +88,9 @@ catches every bug.
 `docs/codegeist/JUDGE_SCRIPT.md`: three steps, a Bitbucket team workspace you administer, and the install link.
 
 ## Existing project disclosure
-The verification engine and eval harness were built for the Nebius x NVIDIA hackathon (Oct 2026; repository
-`github.com/skanda137/NVIDIA`, base `95eef4e`, recorded in `docs/IMPORTS.md`). This repository started as an import of that
-project on 2026-11-30. For Codegeist we built the Forge app (Bitbucket PR panel, Rovo agent and action), the job API and its
+The verification engine and eval harness were built for the Nebius x NVIDIA hackathon (Oct 2026; its earlier history is
+in a private repository, available on request). This repository started as an import of that
+project on 2026-11-30, recorded in `docs/IMPORTS.md`. For Codegeist we built the Forge app (Bitbucket PR panel, Rovo agent and action), the job API and its
 limits, the Bitbucket clone path, the mutation score, the job deadline, the sandbox hardening, CI and the VM setup. See the
 README's Provenance section for the exact list.
 

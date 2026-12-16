@@ -12,7 +12,17 @@ Review table, not for the public text. Each number is matched to the file it com
 | Real public repos: 4 PRs, 1 gap (boltons #453) closed by Nano on attempt 1 | README | `docs/evidence/real_repos_2026-10-24_droptests.md` (table: boltons #453 gaps 1, closed 1; others 0) and `real_mahmoud_boltons_pull_453_droptests.md` ("Verified in 1 attempt(s), tier `nemotron-nano`") | matches |
 | inventory has 6 gaps, textkit has 8 | README, `scripts/make_demo_repo.py` | measured 2026-12-14: `cli.py --repo-url <built repo> --ref <feature> --base-ref main --generator stub` printed "**6** gap(s) found" and "**8** gap(s) found"; the eval tables list 6 and 8 per repeat | matches |
 | billing has 3 gaps | README, judge script | `scripts/make_demo_repo.py` docstring; stub run on the Forge panel (the user's screenshot) | matches |
-| 262 Python tests, 12 panel tests | README status | `pytest` and `npm test` output, 2026-12-14 | matches at the time of writing; re-run before submission |
+| 267 Python tests, 12 panel tests | README status | `pytest` and `npm test` output, 2026-12-16 | matches at the time of writing; re-run before submission |
+| Runs A/B/C: closed 46/59, 47/56, 54/54; escalation 28 (26/2), 33 (28/5), 17 (15/2); exhausted 13, 9, 0; reuse 28, 31, 33 | README, DESCRIPTION, FEEDBACK | headline tables of the three `eval_*_run{A,B,C}.md` | matches |
+| Token Factory calls 117, 114, 90, 134; "about 460" | README, DESCRIPTION, FEEDBACK | `FEEDBACK_NOTES.md` item 7 | matches |
+| Held-out: 25 (20/5) escalated, 8 exhausted, 0 reuse; 7 of 8 invented names; ledger 15/21, logscan 23/24, ratefeed 23/24 | README, DESCRIPTION, FEEDBACK | `eval_2026-10-24_heldout.md` | headline matches; per-repo and name counts carried from the report text |
+| Mutation: loop 90%, exception 50% | README, DESCRIPTION | `mutation_2026-10-24_runC.md` (27/30, 9/18) | matches |
+| Manual sample 9/10 (B), 10/10 (C) | README, DESCRIPTION | `verified_sample_2026-10-24_run{B,C}.md` | matches |
+| Lint: 2204 tests, 27 flagged (15/5/7) | README, DESCRIPTION | `lint_precision_2026-10-24.md` | total and count match; the split is carried from the report |
+| 32 `NameError` attempts, 30 from Nano; 9 Nano rejections in run C | FEEDBACK, README | `FEEDBACK_NOTES.md` item 8; `eval_2026-10-24_runC.jsonl` | matches |
+| Context cut at 8,000 characters; 30 s per model request | README, Devpost | `files-c/section-b/generator.py` (`MAX_CONTEXT_CHARS`, `LLM_CALL_TIMEOUT`) | matches |
+| 4 of 5 runtime assumptions checked | Devpost | `forge-app/README.md`, first analysis run | matches |
+| Four PASS lines from the isolation check | video script | `demo/deploy/check_isolation.py` checks a to d | four checks exist; not yet run on a VM |
 | Panel to backend to 3 verified gaps, stub generator, 2026-12-12 | README status, Devpost | the user's screenshot (not seen by the writer); `backend.log`: `POST /jobs 202`, `GET /jobs/<id> 200` | panel text unverified by the writer |
 | 5 analyses per installation per day, 40 per day overall | README limits, judge script | `backend/app.py` defaults (`VTGA_PER_INSTALLATION_PER_DAY`, `VTGA_GLOBAL_PER_DAY`) | matches |
 | Time per analysis "1 to 3 minutes" | judge script | none for the real model; the stub took 8 s on billing | **UNKNOWN, marked in the script** |
