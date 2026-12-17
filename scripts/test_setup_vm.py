@@ -40,3 +40,11 @@ def test_other_host_names_are_refused_and_print_nothing(bad):
 def test_the_host_pattern_in_the_script_is_the_one_the_runbook_names():
     text = SCRIPT.read_text()
     assert re.search(r"HOST_RE='\^\[a-z0-9-\]\+\\\.\[a-z0-9\]\+\\\.cloudapp\\\.azure\\\.com\$'", text)
+
+
+def test_unit_does_not_over_mount_proc():
+    """ProtectKernelTunables makes parts of /proc read-only, and then bwrap cannot mount its own /proc:
+    every job failed at clone with "Can't mount proc on /newroot/proc" (VM, 2026-12-17)."""
+    unit = (SCRIPT.parent / "vtga-backend.service").read_text(encoding="utf-8")
+    assert not re.search(r"(?m)^ProtectKernelTunables=(true|yes|1)\s*$", unit)
+    assert re.search(r"(?m)^NoNewPrivileges=true\s*$", unit)

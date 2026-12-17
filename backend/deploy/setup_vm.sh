@@ -114,6 +114,14 @@ fi
 say "8. systemd unit (installed, NOT started)"
 install -m 0644 "$CHECKOUT/backend/deploy/vtga-backend.service" "$UNIT"
 systemctl daemon-reload
+# Step 3 runs bwrap outside the unit's restrictions. Run it again inside them, read from the installed unit.
+unit_props=()
+while IFS= read -r line; do unit_props+=(-p "$line"); done \
+  < <(grep -E '^(NoNewPrivileges|Private[A-Za-z]+|Protect[A-Za-z]+|Restrict[A-Za-z]+|SystemCall[A-Za-z]+|MemoryDenyWriteExecute)=' "$UNIT")
+systemd-run --quiet --wait --pipe --collect -p User="$SVC_USER" -p Group="$SVC_USER" "${unit_props[@]}" \
+  /usr/bin/bwrap --unshare-all --die-with-parent --ro-bind / / --dev /dev --proc /proc /bin/true \
+  || die "bubblewrap cannot create a sandbox under the service's hardening settings. Do not start the service."
+echo "bwrap sandbox under the unit's settings: ok"
 
 if [[ -n "$VTGA_HOSTNAME" ]]; then
   say "9. HTTPS on $VTGA_HOSTNAME with Caddy"

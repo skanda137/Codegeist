@@ -165,6 +165,11 @@ Azure VM, Ubuntu 24.04.5, 2 vCPU / 3.8 GiB, East Asia, branch `feat/judge-polish
 - `check_isolation.py` as `vtga`: (a) to (d) PASS, (c) "permission denied", (d) rerun with the state directory present.
 - The three model ids match the names Token Factory lists, and each tier answered one short call.
 
+Correction (2026-12-17): the checks above that used `sudo -u vtga` ran **outside** the service's hardening. Under it,
+every job failed at clone: `ProtectKernelTunables=true` stopped bwrap mounting `/proc`. That line is removed from
+the unit. Rerun inside the unit's settings (`systemd-run` with the same properties): bwrap starts, the offline
+pipeline runs, and `check_isolation.py` (a) to (d) PASS.
+
 ## Not verified
 
 A VM reboot, certificate renewal, the Cloudflare tunnel, the `ufw` branch (ufw is inactive on this image), a live

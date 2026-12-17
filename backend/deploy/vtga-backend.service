@@ -28,12 +28,14 @@ RestartSec=3
 
 # Hardening as in demo/deploy/vtga-demo.service. Not set: RestrictNamespaces, PrivateUsers,
 # MemoryDenyWriteExecute, SystemCallFilter (bubblewrap needs user namespaces).
+# Also not set: ProtectKernelTunables. It over-mounts parts of /proc, and the kernel then refuses the fresh /proc
+# that bwrap mounts in its own namespace ("Can't mount proc on /newroot/proc"), so every job fails.
+# VERIFIED on the VM, 2026-12-17. setup_vm.sh step 8 runs bwrap under these properties to catch such a line.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=read-only
 ReadWritePaths=/var/lib/vtga
-ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 MemoryMax=2G
