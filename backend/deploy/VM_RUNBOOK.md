@@ -66,13 +66,19 @@ sudo -u vtga -H bash -c 'cd /home/vtga/vtga && VTGA_KEY_FILE=/etc/vtga-backend.e
 All four lines must say PASS. (c) must say **permission denied**; "does not exist" means step 2 was skipped. If
 anything says FAIL, do not start the service.
 
-## 4. Optional: block the cloud metadata endpoint for the service user (INFERRED)
+## 4. Block the cloud metadata endpoint for the service user (VERIFIED on the Azure VM, 2026-12-20)
+
+Before the rule, `curl http://169.254.169.254/` as `vtga` got HTTP 200. `setup_vm.sh` does not add this rule; run it by hand:
 
 ```bash
 sudo iptables -A OUTPUT -d 169.254.169.254 -m owner --uid-owner vtga -j REJECT
+echo iptables-persistent iptables-persistent/autosave_v4 boolean true | sudo debconf-set-selections
+echo iptables-persistent iptables-persistent/autosave_v6 boolean true | sudo debconf-set-selections
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent && sudo netfilter-persistent save
 ```
 
-Persist it with `iptables-persistent` if you keep it.
+Afterwards the same request as `vtga` fails (curl exit 7) and as root still answers 200 (the Azure agent needs that).
+It survived a reboot.
 
 ## 5. Start and check locally
 
@@ -170,7 +176,22 @@ every job failed at clone: `ProtectKernelTunables=true` stopped bwrap mounting `
 the unit. Rerun inside the unit's settings (`systemd-run` with the same properties): bwrap starts, the offline
 pipeline runs, and `check_isolation.py` (a) to (d) PASS.
 
+## Verified on 2026-12-20 (same VM)
+
+- **First live job** through the panel on a real pull request (6 gaps, 6 verified): `docs/evidence/codegeist_live_2026-12-20.md`.
+- **Reboot, twice**, with nothing queued. `/healthz` over HTTPS was down about 6 s after the command and answered 200
+  again 26 s and 23 s after it. `vtga-backend`, `caddy` and the metadata rule all came back with no manual step;
+  `jobs_today` was unchanged. The VM is not reachable for roughly that long during a reboot.
+- `check_isolation.py` (a) to (d) PASS under the unit's own settings, after the first reboot.
+- Disk 9% of 29 GB used, memory 3.8 GiB with about 3.3 GiB free, 2 vCPUs.
+
+## Cost to plan for (INFERRED: no bill was read)
+
+A B2s Linux VM plus a Standard public IP is roughly US$35 to US$45 a month at pay-as-you-go prices; check the portal's
+Cost Management for the real figure. Keep it running until the judging window ends (Feb 3), then **delete the resource
+group**, not just the VM, so the disk and the public IP stop costing too.
+
 ## Not verified
 
-A VM reboot, certificate renewal, the Cloudflare tunnel, the `ufw` branch (ufw is inactive on this image), a live
-analysis with the real model, and the Forge app calling this host.
+Certificate renewal (the first certificate is days old; Caddy renews on its own), the `ufw` branch (ufw is inactive on
+this image), the Cloudflare tunnel options, and a second job after the reboot (the one live job ran before it).
