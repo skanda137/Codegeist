@@ -1,56 +1,68 @@
-# Codegeist video script (target 4:15; the limit is 5:00, public on YouTube)
+# Codegeist video script (about 3:30; the limit is 5:00, public on YouTube)
 
-Record the real panel in a real Bitbucket workspace. **Every number on screen must come from that real run or from
-`docs/evidence/`.** Nothing below is a result yet: it is the plan, and the `[RUN]` marks are numbers to read off the
-recording day's run.
+One recording session. You read the quoted words. Every number you say comes from the screen, or from
+`docs/evidence/codegeist_live_2026-12-20.md`. **Never act out something that did not happen.**
 
-## Before recording (all must be true, or change the script)
+Setup: browser zoom 110%, one panel only (**Verified test gaps**), a **fresh** pull request (`feature/stock-tools-take2`
+into `main` on `inventory-demo`) so the run is live. Everything else is in `RECORDING_CHECKLIST.md`.
 
-- Backend on the VM, `VTGA_GENERATOR=llm`, `/healthz` answers over HTTPS.
-- Demo repository built with `python scripts/make_demo_repo.py <dir> --demo inventory` (6 gaps), pushed to your own team
-  workspace as a public repo, with its pull request open. Do one dry run first; the daily limit is 5 analyses per installation.
-- Pick the gap to show: one whose attempt count in the panel is above 1, so a rejected test is on screen.
+| Scene | Time | Seconds |
+|---|---|---|
+| 1 The problem | 0:00-0:15 | 15 |
+| 2 The live run | 0:15-1:10 | 55 |
+| 3 A test that was rejected, then one that passed | 1:10-1:55 | 45 |
+| 4 How a test is judged | 1:55-2:15 | 20 |
+| 5 The sandbox and the leak | 2:15-2:35 | 20 |
+| 6 The numbers, with their labels | 2:35-2:55 | 20 |
+| 7 Close: limits and the repository | 2:55-3:30 | 35 |
 
-## 0:00-0:25 The problem
-**Screen:** a pull request in Bitbucket with new code and a green pipeline.
-**Say:** "AI can write tests that pass without testing anything. A green check does not mean the lines this
-pull request changed ever ran. This panel finds those lines, and keeps a generated test only if it can prove
-it ran them."
+## 1. The problem (0:00-0:15)
+**Screen:** the pull request in Bitbucket: new code in `inventory.py`, the diff, the empty **Verified test gaps** panel.
+**Say:** "AI can write tests that pass without testing anything. A green check does not mean the lines this pull request
+changed ever ran. This panel finds those lines, and keeps a generated test only if it can prove it ran them."
 
-## 0:25-1:00 What the reviewer sees
-**Screen:** open the **Verified test gaps** panel on the PR, press **Find untested changes**, and let it run.
-**Say:** "Our app runs the repository's own tests under branch coverage, joins that with the diff, and lists the
-changed lines no test executes: `[RUN]` here." Cut the wait; show the real elapsed time in a corner (`[RUN]` seconds).
+## 2. The live run (0:15-1:10)
+**Screen:** press **Find untested changes**. **Do not cut the wait.** Caption on screen: "Real run, not sped up."
+**Say while it works:** "The app runs the repository's own tests under branch coverage and joins that with the diff.
+Then for each gap, Nemotron on Nebius Token Factory writes a pytest test, starting with the small model."
+**When the result appears, say the number the panel shows:** "It found `<N>` changes no test runs, and `<M>` have a verified test."
+(Our first real run: 6 found, 6 verified, 21.6 seconds on the server. Yours may differ; read the screen, not this line.)
 
-## 1:00-2:15 A test that was rejected, then one that was accepted
-**Screen:** the gap whose attempt count is above 1; open **Show verified test**.
-**Say:** "For each gap, Nemotron on Nebius writes a pytest test. It starts with the small model and escalates only when
-a test fails. A test counts only if it passes in a sandbox, executes those exact lines, or for a half-tested `if` takes
-the branch the suite never took, and asserts something that is not a constant. This first attempt was rejected because
-`[RUN: the reason shown by the panel or the report]`. The next one passed, and the panel shows which branch it took."
-**Screen:** the mutation score next to it. **Say:** "A small mutation check changes the code and sees whether the test
-notices: `[RUN]` of `[RUN]`. That is a measure, not a promise."
+## 3. A test that was rejected, then one that passed (1:10-1:55)
+**If this run has a gap whose panel entry shows more than one attempt:** open it, open **Show verified test**, and say what
+the panel says: which tier failed and why, then which tier passed.
+**If it does not:** show `docs/evidence/codegeist_live_2026-12-20.md` on screen for at least 3 seconds (the `low_stock` row
+and the "rejected, then verified" section) and say: "On our first run, the small model's test for `low_stock` failed,
+because it assumed the wrong order. The next model's test passed, and only then was it kept. This is from that run's record,
+not this one."
+**Then say:** "A small mutation check changes the code and sees whether the test notices. On that first run, 10 of 12
+changes were caught. That is a measure, not a promise."
 
-## 2:15-3:00 Why you can trust it, and why not too much
+## 4. How a test is judged (1:55-2:15)
+**Screen:** the README sentence "kept only if it passes and provably executes the gap", or the architecture diagram.
+**Say:** "A test counts only if it passes in a sandbox, executes the exact lines, or for a half-tested `if` takes the
+branch the suite never took, and asserts something that is not a constant. A green test that touches nothing is rejected."
+
+## 5. The sandbox and the leak (2:15-2:35)
+**Screen:** the architecture diagram (`docs/submission/architecture.svg`), the sandbox box.
+**Say:** "Repository code and generated tests run in bubblewrap: no network, a read-only filesystem, secrets scrubbed, and the
+backend's own database hidden. A canary test once found that code under test could read that database. We fixed it and
+kept the test. Our first real job also failed because the service's own hardening stopped the sandbox from starting. We
+found the line, removed it, and the setup script now checks it."
+
+## 6. The numbers, with their labels (2:35-2:55)
 **Screen:** the README results table.
-**Say:** "Measured numbers, each with its label. On the repos where we found and fixed our own bugs, `54 of 54`, and that
-is in-sample. On new repos written by the same agent, 88 percent, and the small model got 52 percent on the first try.
-That is not an independent test. On real public pull requests we have one gap, closed. We did not run a larger independent
-evaluation, and we say so." (Say "in-sample" and "not independent" every time; see the banned phrases.)
+**Say:** "On the repos where we found and fixed our own bugs, 54 of 54, and that is in-sample. On new repos written by the
+same agent, 61 of 69, and the small model got 52 percent on its first try. That is not an independent test. On real public
+pull requests we have one gap, closed. We did not run a larger independent evaluation, and we say so."
 
-## 3:00-3:35 It runs on code you do not trust
-**Screen:** the "Trust model and privacy" part of the README, or the four PASS lines from `check_isolation.py` on the VM.
-**Say:** "Generated and repository code runs in bubblewrap: no network, a read-only filesystem, secrets scrubbed, and the
-backend's own database hidden. A canary test found that it could read that database once. We fixed it and kept the test."
-
-## 3:35-4:05 Rovo (only if the agent answered on camera; otherwise cut this)
-**Screen:** Rovo chat, the **Ship check** agent, the question "Is `<workspace>/inventory-demo` pull request 1 safe to ship?"
-**Say:** read the real answer. It must say "not safe to call fully tested" if anything is flagged or skipped.
-
-## 4:05-4:15 Close
-**Screen:** the install link and the repository URL. **Say:** "Install it on your own Bitbucket team workspace in three
-steps. The judge script is in the repository."
+## 7. Close (2:55-3:30)
+**Screen:** the README "Limitations" part, then the repository URL and the install link.
+**Say:** "It handles Python on public Bitbucket repositories. Each workspace gets five analyses a day. The backend runs
+on one VM and is planned to run until February third. The pull request's diff and the source go to Nebius for the model
+calls. You can install it on your own Bitbucket team workspace in three steps; the judge script is in the repository."
 
 ## Do not say
 "100%" (use "all, in-sample"), "production-ready", "catches all bugs", "independent held-out" for the agent-written
-repositories, or "Nebius Sandboxes" (the sandbox is bubblewrap). Do not show a recorded result as if it were live.
+repositories, "Nebius Sandboxes" (the sandbox is bubblewrap), anything about token cost (it was not recorded), or anything
+about a Rovo agent (not verified). Do not show a recorded result as if it were live.
