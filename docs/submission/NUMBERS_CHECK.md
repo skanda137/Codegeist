@@ -1,4 +1,4 @@
-# Numbers check for the README and the Devpost text (2026-12-14)
+# Numbers check for the README, the Devpost text and the video script (2026-12-21)
 
 Review table, not for the public text. Each number is matched to the file it comes from.
 
@@ -27,6 +27,15 @@ Review table, not for the public text. Each number is matched to the file it com
 | 5 analyses per installation per day, 40 per day overall | README limits, judge script | `backend/app.py` defaults (`VTGA_PER_INSTALLATION_PER_DAY`, `VTGA_GLOBAL_PER_DAY`) | matches |
 | Time per analysis "1 to 3 minutes" | judge script | none for the real model; the stub took 8 s on billing | **UNKNOWN, marked in the script** |
 | Cross-tenant canary test | Devpost | `backend/tests/test_backend.py` (`CANARY-OTHER-TENANT-...`), commit `2ed6994` | matches |
+| Live run: 6 gaps, 6 verified (4 own test, 2 by an earlier test), 0 not verified, 0 skipped | README, Devpost, video script | `docs/evidence/codegeist_live_2026-12-20.json` (`counts`), job `R5qYovZq...` on the VM | matches |
+| Live run: 6 model calls (5 Nano, 1 Super; 1 of the Nano calls was the lint repair) | README, Devpost | the VM's reply log for that job, saved as `model_calls` in the JSON | matches |
+| Live run: 21.6 s, 18.98 s in the pipeline | README, Devpost, judge script | job record: created 08:38:13.615, finished 08:38:35.222 UTC; JSON `pipeline_seconds` | matches; the panel shows it up to about 6 s later (poll interval seen in the log) |
+| Live run: 10 of 12 mutants killed; Nano first attempt on 3 of the 4 own tests | README, Devpost, video script | JSON `records[].mutation` (1/2, 2/2, 4/4, 3/4) and `attempts` | matches |
+| Live run: tokens | not stated anywhere | the reply log has no usage field | deliberately **not** claimed |
+| Back within 26 s and 23 s of two reboots | README, Devpost | `VM_RUNBOOK.md` "Verified on 2026-12-20"; polling output, laptop to HTTPS | matches |
+| 5 analyses per workspace per day (during recording: 15) | README, Devpost, judge script, video script | `backend/app.py` default; VM env value 15 until `RECORDING_CHECKLIST.md` resets it | true only after the reset to 5; `scripts/preflight.ps1` checks it |
+| Planned to run until Feb 3 2027 | README, Devpost, video script | the contest's judging window (`VM_RUNBOOK.md` title) | an intention, worded as one |
+| 54 of 54, 61 of 69, 52%, one real gap | video script | rows above | matches |
 
 ## Banned phrases
 
@@ -36,3 +45,7 @@ Command: `git grep -nIiE '100 ?%|production[- ]ready|catches all bugs|independen
 - Remaining hits are legitimate: CSS (`max-width:100%`), a pytest progress line in `docs/codegeist/JOB_API_NOTES.md`, a comment in
   `files-c/section-a/demo.py`, and sentences that say we did **not** use Nebius Sandboxes or must not say "100%" (`FEEDBACK*.md`,
   `DESCRIPTION.md`, `VIDEO_SCRIPT.md`). Re-run the command before submitting.
+
+Re-run on 2026-12-21 over `README.md`, `docs/submission` and `docs/codegeist`: no positive use of any phrase. The hits are the
+"do not say" list in `CODEGEIST_VIDEO_SCRIPT.md`, a pytest progress line (`JOB_API_NOTES.md`), and the NVIDIA-hackathon files
+that say we did not use Nebius Sandboxes. `README.md` and `CODEGEIST_DEVPOST.md` have none.
