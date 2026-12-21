@@ -12,7 +12,7 @@ Review table, not for the public text. Each number is matched to the file it com
 | Real public repos: 4 PRs, 1 gap (boltons #453) closed by Nano on attempt 1 | README | `docs/evidence/real_repos_2026-10-24_droptests.md` (table: boltons #453 gaps 1, closed 1; others 0) and `real_mahmoud_boltons_pull_453_droptests.md` ("Verified in 1 attempt(s), tier `nemotron-nano`") | matches |
 | inventory has 6 gaps, textkit has 8 | README, `scripts/make_demo_repo.py` | measured 2026-12-14: `cli.py --repo-url <built repo> --ref <feature> --base-ref main --generator stub` printed "**6** gap(s) found" and "**8** gap(s) found"; the eval tables list 6 and 8 per repeat | matches |
 | billing has 3 gaps | README, judge script | `scripts/make_demo_repo.py` docstring; stub run on the Forge panel (the user's screenshot) | matches |
-| 267 Python tests, 12 panel tests | README status | `pytest` and `npm test` output, 2026-12-16 | matches at the time of writing; re-run before submission |
+| 268 Python tests, 12 panel tests | README status | `pytest` and `npm test` output, 2026-12-21 | matches at the time of writing; re-run before submission |
 | Runs A/B/C: closed 46/59, 47/56, 54/54; escalation 28 (26/2), 33 (28/5), 17 (15/2); exhausted 13, 9, 0; reuse 28, 31, 33 | README, DESCRIPTION, FEEDBACK | headline tables of the three `eval_*_run{A,B,C}.md` | matches |
 | Token Factory calls 117, 114, 90, 134; "about 460" | README, DESCRIPTION, FEEDBACK | `FEEDBACK_NOTES.md` item 7 | matches |
 | Held-out: 25 (20/5) escalated, 8 exhausted, 0 reuse; 7 of 8 invented names; ledger 15/21, logscan 23/24, ratefeed 23/24 | README, DESCRIPTION, FEEDBACK | `eval_2026-10-24_heldout.md` | headline matches; per-repo and name counts carried from the report text |

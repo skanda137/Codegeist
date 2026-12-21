@@ -64,7 +64,7 @@ private repository (available on request). The import is recorded in [docs/IMPOR
 | Test generation with Nemotron on Nebius Token Factory (`files-c/section-b`) | Live eval: 3 seeded runs over 87 gap-runs each, a held-out run and real repos (see [Results](#results)) | [run C](docs/evidence/eval_2026-10-24_runC.md), [held-out](docs/evidence/eval_2026-10-24_heldout.md) |
 | Orchestration, retry loop, report, CLI (`files-c/section-c`) | `--pr-url`, `--base-ref` and `--diff-file` run live from a fresh clone | [PR run](docs/evidence/real_mahmoud_boltons_pull_453_droptests.md), tests in `files-c/section-c` |
 | Sandbox (`bwrap`) | Read-only root, private `/tmp`, no network, host home and Windows drives hidden; tested | `demo/deploy/check_isolation.py`, `backend/tests/test_backend.py` |
-| Forge panel and backend (`forge-app/`, `backend/`) | Panel to backend to 3 verified gaps on a real Bitbucket pull request, **with the stub generator, 2026-12-12**; 267 Python and 12 panel tests; CI | [first analysis run](forge-app/README.md) (a screenshot and the backend log, not committed) |
+| Forge panel and backend (`forge-app/`, `backend/`) | Panel to backend to 3 verified gaps on a real Bitbucket pull request, **with the stub generator, 2026-12-12**; 268 Python and 12 panel tests; CI | [first analysis run](forge-app/README.md) (a screenshot and the backend log, not committed) |
 | Real Nemotron through the Forge app | **Verified once, 2026-12-20**: PR 1 of `inventory-demo`: 6 gaps, 6 verified, 6 model calls, 21.6 s. One run, not a rate | [live run](docs/evidence/codegeist_live_2026-12-20.md) |
 | Install from the share link by a second account | **Not yet done** | not yet |
 | Rovo agent answering | **Not verified, not claimed** | not run |
