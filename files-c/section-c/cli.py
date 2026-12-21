@@ -106,9 +106,13 @@ def result_to_dict(result) -> dict:
                     for i, cand in enumerate(rec.attempts)]
         records.append({
             "gap": {"file": g.file, "start_line": g.start_line, "end_line": g.end_line,
-                    "function_context": g.function_context, "reason": g.reason, "label": str(g)},
+                    "function_context": g.function_context, "reason": g.reason, "label": str(g),
+                    "missing_branches": list(g.missing_branches)},
             "final_status": rec.final_status,
             "covered_by": str(rec.covered_by) if rec.covered_by else None,
+            "seconds": round(rec.seconds, 2),
+            "mutation": rec.mutation,
+            "mutation_skipped": rec.mutation_skipped,
             "attempts": attempts,
         })
     return {
@@ -116,7 +120,9 @@ def result_to_dict(result) -> dict:
         "diff_summary": result.diff_summary,
         "counts": {"gaps_found": result.gaps_found, "tests_generated": result.tests_generated,
                    "verified": result.tests_verified_pass, "not_verified": result.tests_verified_fail,
-                   "errored": result.tests_errored},
+                   "errored": result.tests_errored,
+                   "closed_by_earlier_test": result.gaps_closed_by_earlier_test,
+                   "skipped_budget": result.gaps_skipped, "skipped_time": result.gaps_skipped_time},
         "duration_seconds": round(result.duration_seconds, 2),
         "records": records,
         "report_markdown": result.report_markdown,
@@ -136,11 +142,25 @@ def main() -> None:
     parser.add_argument("--max-attempts", type=int, default=PipelineConfig.max_attempts_per_gap)
     parser.add_argument("--max-gaps", type=int, default=PipelineConfig.max_gaps,
                         help="gaps that may call the LLM; the rest are reported as skipped")
+    parser.add_argument("--mutants", type=int, default=0,
+                        help="run each verified test against at most N mutants of its gap's lines "
+                             "(mutation score in --json-output); 0 = off")
+    parser.add_argument("--deadline", type=float, default=None, metavar="SECONDS",
+                        help="wall-clock limit for the run: no new attempt starts with less than one "
+                             "verify timeout left; unfinished gaps are reported as skipped_time")
+    parser.add_argument("--mutant-timeout", type=int, default=PipelineConfig.mutant_timeout,
+                        help="seconds per mutant run; a mutant that times out is not counted in the score")
+    parser.add_argument("--mutation-budget", type=float, default=PipelineConfig.mutation_budget_seconds,
+                        help="seconds for all mutant runs of this job; tests not scored in time get "
+                             "mutation null, mutation_skipped \"budget\"")
     parser.add_argument("--generator", choices=["llm", "stub"], default="llm",
                         help="llm: Nemotron on Nebius Token Factory (needs TOKEN_FACTORY_* env). "
                              "stub: offline canned tests, demos/tests only")
     parser.add_argument("--sandbox-cwd", default="/tmp/_pipeline_sandbox",
                         help="bwrap sandbox working dir, the only path that persists between commands")
+    parser.add_argument("--hide-path", action="append", default=[], metavar="DIR",
+                        help="host directory to show empty inside the sandbox (repeatable), "
+                             "e.g. the backend's state dir")
     parser.add_argument("--repo-path", default="checked_out_repo",
                         help="where the repo is cloned inside the sandbox (relative to --sandbox-cwd)")
     parser.add_argument("--install-deps", action="store_true",
@@ -168,7 +188,7 @@ def main() -> None:
     os.makedirs(args.sandbox_cwd, exist_ok=True)
     # A local repo path must be visible read-only inside bwrap for git clone.
     ro_paths = [args.repo_url] if args.repo_url and os.path.isdir(args.repo_url) else []
-    sandbox = LocalSandboxClient(cwd=args.sandbox_cwd, ro_paths=ro_paths)
+    sandbox = LocalSandboxClient(cwd=args.sandbox_cwd, ro_paths=ro_paths, hidden_paths=args.hide_path)
 
     fetch_ref = None
     if args.pr_url:
@@ -192,7 +212,10 @@ def main() -> None:
         ref=args.ref,
         diff=diff,
         changed_py_files=changed_py_files,
-        config=PipelineConfig(max_attempts_per_gap=args.max_attempts, max_gaps=args.max_gaps),
+        config=PipelineConfig(max_attempts_per_gap=args.max_attempts, max_gaps=args.max_gaps,
+                              mutants_per_gap=args.mutants, mutant_timeout=args.mutant_timeout,
+                              mutation_budget_seconds=args.mutation_budget,
+                              deadline_seconds=args.deadline),
         repo_path=args.repo_path,
         install_deps=args.install_deps,
         generate=generate,

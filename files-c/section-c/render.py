@@ -13,6 +13,7 @@ _STATUS_ICON = {
     "verified_pass": "✅",   # check
     "exhausted": "\U0001F7E1",   # yellow circle
     "skipped_budget": "⏭️",  # skip
+    "skipped_time": "⏱️",  # stopwatch
 }
 
 
@@ -23,6 +24,8 @@ def _render_gap_section(record: GapRecord) -> str:
 
     if record.final_status == "skipped_budget":
         lines.append("Not attempted: over the run's `max_gaps` budget.")
+    elif record.final_status == "skipped_time":
+        lines.append(f"Skipped (time budget): the run's deadline came after {len(record.attempts)} attempt(s).")
     elif record.covered_by is not None:
         lines.append(f"Closed by the test generated for `{record.covered_by}`, no new test needed. "
                      f"Coverage check: {record.last_verification.message}.")
@@ -58,7 +61,8 @@ def render_markdown(result: PipelineResult) -> str:
         f"({result.gaps_closed_by_earlier_test} of them by a test written for an earlier gap), "
         f"**{result.tests_verified_fail}** attempted but not verified, "
         f"**{result.tests_errored}** errored out, "
-        f"**{result.gaps_skipped}** skipped over budget "
+        f"**{result.gaps_skipped}** skipped over budget, "
+        f"**{result.gaps_skipped_time}** skipped (time budget) "
         f"({result.tests_generated} test(s) generated total, "
         f"{result.duration_seconds:.1f}s).\n"
     )

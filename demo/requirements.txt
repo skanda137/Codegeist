@@ -3,5 +3,6 @@
 # generator.py). The pipeline's own pins come from the root requirements.txt, so the demo
 # runs the versions the evals ran on.
 -r ../requirements.txt
+-c constraints.txt
 fastapi==0.162.0
 uvicorn==0.54.0

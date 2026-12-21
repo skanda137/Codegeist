@@ -15,6 +15,7 @@ Mount layout of one run() call, in bwrap order (later mounts win):
   --tmpfs $HOME              ~/.config, ~/.ssh, ~/.git-credentials ... hidden
   --ro-bind <python roots>   the running interpreter's venv/base, if under $HOME
   --tmpfs /tmp               private, discarded after the call
+  --tmpfs <hidden_paths>     e.g. the backend's state dir (jobs DB, model reply logs)
   --ro-bind <ro_paths>       e.g. a local repo to `git clone` from
   --bind <cwd>               the workdir: read-write, persists across calls
 Only the workdir persists, so repo_path and every write_file/read_file path
@@ -93,10 +94,12 @@ def _hidden_root(path: str) -> str | None:
 class LocalSandboxClient:
     """bwrap-isolated subprocess rooted at `cwd` (see the module docstring for
     the mount layout). `ro_paths` are extra host paths made visible read-only,
-    e.g. a local repo checkout_repo() clones from. Linux/WSL2 only, needs
+    e.g. a local repo checkout_repo() clones from. `hidden_paths` are host
+    directories shown empty inside (a fresh tmpfs, as $HOME is), e.g. the
+    backend's state dir, which holds other jobs' data. Linux/WSL2 only, needs
     `bwrap` on PATH."""
 
-    def __init__(self, cwd: str, ro_paths: Iterable[str] = ()):
+    def __init__(self, cwd: str, ro_paths: Iterable[str] = (), hidden_paths: Iterable[str] = ()):
         # verifier.py's commands are POSIX shell (env-var prefixes, rm -f, [ -f ]).
         if os.name != "posix":
             raise RuntimeError("LocalSandboxClient needs Linux; on Windows run it inside WSL")
@@ -115,6 +118,14 @@ class LocalSandboxClient:
         if self.cwd == "/tmp":
             raise ValueError("cwd must be a directory under /tmp, not /tmp itself")
         self.ro_paths = [os.path.realpath(p) for p in ro_paths]
+        # Only existing dirs: bwrap cannot create a mount point under the read-only root.
+        # A path under another hidden path is already hidden; mounting it again would leave an
+        # empty mount point visible in the parent's tmpfs.
+        hidden = {os.path.realpath(p) for p in hidden_paths if os.path.isdir(p)}
+        self.hidden_paths = sorted(h for h in hidden if not any(o != h and _under(h, o) for o in hidden))
+        for h in self.hidden_paths:
+            if any(_under(p, h) for p in [self.cwd, *self.ro_paths]):
+                raise ValueError(f"hidden path {h} contains the sandbox workdir or a read-only path")
 
     def _bwrap_argv(self, command: str, network: bool) -> list[str]:
         home = os.path.realpath(os.path.expanduser("~"))
@@ -126,6 +137,8 @@ class LocalSandboxClient:
             if _under(root, home):
                 argv += ["--ro-bind", root, root]
         argv += ["--tmpfs", "/tmp"]
+        for p in self.hidden_paths:
+            argv += ["--tmpfs", p]
         for p in self.ro_paths:
             argv += ["--ro-bind", p, p]
         argv += ["--bind", self.cwd, self.cwd]

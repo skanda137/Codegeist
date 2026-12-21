@@ -6,16 +6,69 @@ the gap**. Each test is run in a sandbox under branch coverage. For a half-teste
 the test must take the branch the existing suite never took. A green test that touches
 nothing is rejected.
 
-Built for the Nebius x NVIDIA Global AI Hackathon (Coding & Agentic Engineering track).
+Built first for the Nebius x NVIDIA Global AI Hackathon (Coding & Agentic Engineering
+track). For the Atlassian Codegeist 2026 hackathon it was extended into a Bitbucket app;
+see [Provenance](#provenance) for exactly which parts are which.
+
+## Verified Test Gaps for Bitbucket (Codegeist 2026)
+
+A Forge app. On a Bitbucket Cloud pull request, the **Verified test gaps** panel finds the new
+or changed lines no test runs. For each one it shows a pytest test written by NVIDIA
+Nemotron (on Nebius Token Factory) that was **run in a sandbox and accepted only if it
+passed, ran those lines (or took the branch never taken) and asserts a non-constant value**.
+The app package also contains a Rovo agent module ("Ship check"). **It has not been verified and we do not claim it
+works.** To try the panel, follow the [judge script](docs/codegeist/JUDGE_SCRIPT.md).
+
+![Architecture: Forge panel, backend on an Azure VM, bubblewrap sandbox, Nemotron on Nebius Token Factory](docs/submission/architecture.svg)
+
+- **Forge side** (`forge-app/`): a UI Kit panel (and an unverified Rovo agent module). They read the PR
+  and its diff with `requestBitbucket` and send only identifiers and the diff to the backend.
+  Pure logic is in `forge-app/src/lib.js` (`npm test`).
+- **Backend** (`backend/`): a job API with persistent per-installation and global daily limits, a
+  job deadline that returns partial results, and the sandbox. Setup for a VM:
+  [backend/deploy/VM_RUNBOOK.md](backend/deploy/VM_RUNBOOK.md); Forge deploy:
+  [forge-app/README.md](forge-app/README.md).
+- **Demo repositories** to import into a Bitbucket workspace: `scripts/make_demo_repo.py`
+  (`billing`: 3 gaps, `inventory`: 6, `textkit`: 8; counts measured offline with the real gap finder).
+
+### Trust model and privacy
+
+- The Forge function authenticates to the backend with a shared secret (a Forge encrypted variable) and
+  sends the installation id from the Forge invocation context. If the secret leaked, a caller could pick
+  any installation id; the global daily cap would then be the only limit. Forge Remote with invocation
+  token validation would close that gap and is **not built** ([backend/README.md](backend/README.md#trust-model)).
+- Code under test runs in bubblewrap with no network, a read-only filesystem, and the backend's state
+  directory and keys hidden; probes for this are in `demo/deploy/check_isolation.py`.
+- **Privacy:** the pull request's diff and the repository's source code are sent to Nebius Token
+  Factory for the model calls. The backend accepts **public Bitbucket repositories only**.
+
+### Provenance
+
+This repository started on 2026-11-30 as an import of the earlier Nebius x NVIDIA hackathon
+project, so the first three commits contain the verification engine and the demo site. The earlier history is in a
+private repository (available on request). The import is recorded in [docs/IMPORTS.md](docs/IMPORTS.md).
+
+- **Existing before Codegeist:** gap finding from coverage and the diff (`files-c/section-a`), test generation and
+  the retry ladder (`files-c/section-b`, `section-c`), the bubblewrap sandbox client, the eval harness
+  (`eval/`), and the hackathon demo site (`demo/`).
+- **Built for Codegeist (git history from 2026-12-02):** the Forge app (`forge-app/`), the job API with its
+  limits and the Bitbucket clone path (`backend/`), the per-job deadline and 30-second model-request cap,
+  the mutation score per verified test, hiding the backend state directory from code under test,
+  CI, the VM setup and runbook, and the demo-repository builder.
 
 ## Status
 
-| Part | State |
-|---|---|
-| Gap finding + verification (`files-c/section-a`) | Real pytest + coverage; seeded repos and 4 real public repos (see [Results](#results)) |
-| Test generation with Nemotron on Nebius Token Factory (`files-c/section-b`) | Live eval: 3 seeded runs over 87 gap-runs each, a held-out run and real repos (see [Results](#results)) |
-| Orchestration, retry loop, report, CLI (`files-c/section-c`) | `--pr-url`, `--base-ref` and `--diff-file` run live from a fresh clone |
-| Sandbox (`bwrap`) | Read-only root, private `/tmp`, no network, host home and Windows drives hidden; tested |
+| Part | State | Evidence |
+|---|---|---|
+| Gap finding + verification (`files-c/section-a`) | Real pytest + coverage; seeded repos and 4 real public repos (see [Results](#results)) | [real repos](docs/evidence/real_repos_2026-10-24.md), tests in `files-c/section-a` |
+| Test generation with Nemotron on Nebius Token Factory (`files-c/section-b`) | Live eval: 3 seeded runs over 87 gap-runs each, a held-out run and real repos (see [Results](#results)) | [run C](docs/evidence/eval_2026-10-24_runC.md), [held-out](docs/evidence/eval_2026-10-24_heldout.md) |
+| Orchestration, retry loop, report, CLI (`files-c/section-c`) | `--pr-url`, `--base-ref` and `--diff-file` run live from a fresh clone | [PR run](docs/evidence/real_mahmoud_boltons_pull_453_droptests.md), tests in `files-c/section-c` |
+| Sandbox (`bwrap`) | Read-only root, private `/tmp`, no network, host home and Windows drives hidden; tested | `demo/deploy/check_isolation.py`, `backend/tests/test_backend.py` |
+| Forge panel and backend (`forge-app/`, `backend/`) | Panel to backend to 3 verified gaps on a real Bitbucket pull request, **with the stub generator, 2026-12-12**; 268 Python and 12 panel tests; CI | [first analysis run](forge-app/README.md) (a screenshot and the backend log, not committed) |
+| Real Nemotron through the Forge app | **Verified once, 2026-12-20**: PR 1 of `inventory-demo`: 6 gaps, 6 verified, 6 model calls, 21.6 s. One run, not a rate | [live run](docs/evidence/codegeist_live_2026-12-20.md) |
+| Install from the share link by a second account | **Not yet done** | not yet |
+| Rovo agent answering | **Not verified, not claimed** | not run |
+| Hosted backend for judging | Azure VM, East Asia, behind HTTPS, planned to run until Feb 3 2027. Back within 26 s of a reboot (twice); isolation probes pass under the service's own settings. Limits: 5 analyses per workspace per day, 40 per day overall | [runbook](backend/deploy/VM_RUNBOOK.md#verified-on-2026-12-20-same-vm) |
 
 ## Quick start
 
@@ -84,11 +137,20 @@ lint-repair call allowed per attempt. "Generated" counts gaps the LLM wrote a te
 gaps closed by reusing a test written for an earlier gap are counted apart. Reuse
 mostly reflects coverage reporting an `if` and its body as two gaps.
 
+In one table (details and caveats below), because the four kinds of evidence are not equally strong:
+
+| Evidence | Gap-runs | Closed (model-written) | Nano on attempt 1 | What it is |
+|---|---|---|---|---|
+| Seeded repos, run C | 54 | 54 | 37 (69%) | **In-sample**: the generator fixes were found on these repos |
+| Held-out repos | 69 | 61 (88%) | 36 (52%) | **Not independent**: written by the same agent that fixed the generator |
+| Real public repos, PR tests dropped | 1 gap | 1 | 1 | **n = 1**, and the PR tests were removed by us. A larger run on PRs chosen by a person was **not done** |
+| Live run through the Bitbucket panel | 6 gaps | 6 (4 by their own test, 2 by an earlier test) | 3 of the 4 own tests; the 4th failed on Nano and passed on Super | **One run, not a rate**: a PR in our own demo repository, real Nemotron, through the production panel. 10 of 12 mutants killed ([evidence](docs/evidence/codegeist_live_2026-12-20.md)) |
+
 ### Seeded repos: 4 repos, 29 gaps, 3 repeats (87 gap-runs per run)
 
 | | Run A, pre-fix | Run B, pre-fix | Run C, post-fix (in-sample) |
 |---|---|---|---|
-| Generated gaps closed | 46/59 (78%) | 47/56 (84%) | 54/54 (100%) |
+| Generated gaps closed | 46/59 (78%) | 47/56 (84%) | 54/54 (all, in-sample) |
 | Closed on attempt 1 (Nano) | 18/59 (31%) | 14/56 (25%) | 37/54 (69%) |
 | Closed after escalation (Super / Ultra) | 28 (26 / 2) | 33 (28 / 5) | 17 (15 / 2) |
 | Exhausted | 13 (22%) | 9 (16%) | 0 |
@@ -164,6 +226,9 @@ Reports: [as merged](docs/evidence/real_repos_2026-10-24.md),
 
 ## Limitations
 
+- **Bitbucket app scope:** Python repositories only; public Bitbucket repositories only; pull requests from forks are
+  refused; an installation gets 5 analyses a day and the service 40 a day. If the hosted backend is down the panel says
+  so, and no recorded result is shown in its place.
 - **Platform:** Linux or WSL2 with bubblewrap only. The venv must live under `$HOME`.
 - **Public repos only:** `--pr-url` works only on public GitHub repos. The GitHub API is
   called without auth, which allows 60 requests per hour. Diffs for the demo PRs are

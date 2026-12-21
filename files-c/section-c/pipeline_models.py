@@ -13,7 +13,8 @@ from typing import Literal, Optional
 import _paths  # noqa: F401  (section-a on sys.path)
 from models import CandidateTest, Gap, VerificationResult
 
-GapFinalStatus = Literal["verified_pass", "exhausted", "skipped_budget"]
+# skipped_time: not finished before PipelineConfig.deadline_seconds (attempts made so far are kept).
+GapFinalStatus = Literal["verified_pass", "exhausted", "skipped_budget", "skipped_time"]
 
 
 @dataclass
@@ -27,6 +28,10 @@ class GapRecord:
     # an earlier gap (covered_by) also closes it.
     covered_by: Optional[Gap] = None
     seconds: float = 0.0  # wall time for this gap: reuse checks, LLM calls and sandbox runs
+    # {"killed": k, "total": n, "timed_out": t} for the verified test (PipelineConfig.mutants_per_gap > 0),
+    # else None; mutation_skipped says why a verified test has none ("budget": the job's time ran out).
+    mutation: Optional[dict] = None
+    mutation_skipped: Optional[str] = None
 
     @property
     def best_candidate(self) -> Optional[CandidateTest]:
@@ -56,6 +61,7 @@ class PipelineResult:
     report_markdown: Optional[str] = None
     gaps_closed_by_earlier_test: int = 0
     gaps_skipped: int = 0  # over PipelineConfig.max_gaps, never attempted
+    gaps_skipped_time: int = 0  # not finished before PipelineConfig.deadline_seconds
 
 
 @dataclass
@@ -66,3 +72,13 @@ class PipelineConfig:
     max_gaps: int = 10
     model_tier: str = "nemotron-nano"
     run_gaps_in_parallel: bool = False  # keep False until verify_test is confirmed thread-safe in a real sandbox
+    # Opt-in: run each verified test against at most this many mutants of its gap's lines
+    # (mutants.py). 0 = off. Each mutant is one sandbox run of at most mutant_timeout seconds, and
+    # all of a job's mutant runs together stop at mutation_budget_seconds.
+    mutants_per_gap: int = 0
+    mutant_timeout: int = 20
+    mutation_budget_seconds: float = 180
+    # Wall-clock seconds for the whole run, counted from run_pipeline()'s start. None = no limit.
+    # No reuse check or attempt starts with less than verifier.CANDIDATE_TIMEOUT left; the gaps
+    # not finished become skipped_time and the result is returned with everything done so far.
+    deadline_seconds: Optional[float] = None

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-labelledby="t d" font-family="Arial, Helvetica, sans-serif">
+  <title id="t">Verified Test Gaps: architecture</title>
+  <desc id="d">A Forge panel on a Bitbucket pull request sends the diff over HTTPS to a backend on an Azure VM. The backend clones the public repository, finds untested lines under coverage in a bubblewrap sandbox, asks Nemotron on Nebius Token Factory for a test per gap, verifies each test in the sandbox with a mutation check, and returns the results to the panel.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker>
+    <style>
+      .box{fill:#f8fafc;stroke:#334155;stroke-width:1.5}
+      .zone{fill:none;stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:6 5}
+      .sb{fill:#eef6ff;stroke:#2563eb;stroke-width:1.5}
+      .ai{fill:#f0fdf4;stroke:#15803d;stroke-width:1.5}
+      .t{font-size:15px;fill:#0f172a}
+      .s{font-size:12.5px;fill:#475569}
+      .h{font-size:13px;font-weight:bold;fill:#334155}
+      .l{font-size:12.5px;fill:#334155}
+      .ln{stroke:#334155;stroke-width:1.6;fill:none}
+    </style>
+  </defs>
+  <rect width="1000" height="560" fill="#ffffff"/>
+
+  <rect class="zone" x="20" y="50" width="250" height="300" rx="10"/>
+  <text class="h" x="34" y="72">ATLASSIAN (Forge)</text>
+  <rect class="box" x="40" y="95" width="210" height="80" rx="8"/>
+  <text class="t" x="52" y="122">Bitbucket pull request</text>
+  <text class="s" x="52" y="143">reviewer presses</text>
+  <text class="s" x="52" y="161">"Find untested changes"</text>
+  <rect class="box" x="40" y="215" width="210" height="110" rx="8"/>
+  <text class="t" x="52" y="242">Forge UI Kit panel</text>
+  <text class="s" x="52" y="263">reads the PR and its diff with</text>
+  <text class="s" x="52" y="280">requestBitbucket; sends ids and</text>
+  <text class="s" x="52" y="297">the diff only</text>
+  <path class="ln" d="M145 175V213" marker-end="url(#a)"/>
+
+  <rect class="zone" x="330" y="50" width="650" height="440" rx="10"/>
+  <text class="h" x="344" y="72">OUR BACKEND (Azure VM, HTTPS, FastAPI + SQLite job queue)</text>
+  <rect class="box" x="350" y="95" width="190" height="80" rx="8"/>
+  <text class="t" x="362" y="122">Job API</text>
+  <text class="s" x="362" y="143">shared secret, per-workspace</text>
+  <text class="s" x="362" y="160">and global daily limits</text>
+  <path class="ln" d="M250 270H300V135H348" marker-end="url(#a)"/>
+  <text class="l" x="256" y="258">HTTPS</text>
+  <text class="l" x="256" y="290">secret</text>
+
+  <rect class="box" x="580" y="95" width="180" height="80" rx="8"/>
+  <text class="t" x="592" y="122">Clone</text>
+  <text class="s" x="592" y="143">public Bitbucket repo,</text>
+  <text class="s" x="592" y="160">at the PR's head commit</text>
+  <path class="ln" d="M540 135H578" marker-end="url(#a)"/>
+
+  <rect class="sb" x="350" y="215" width="610" height="255" rx="10"/>
+  <text class="h" x="364" y="238">bubblewrap SANDBOX: no network, read-only host, secrets scrubbed</text>
+  <rect class="box" x="370" y="255" width="180" height="90" rx="8"/>
+  <text class="t" x="382" y="281">Gap finder</text>
+  <text class="s" x="382" y="302">repo's tests under branch</text>
+  <text class="s" x="382" y="319">coverage, joined with the diff</text>
+  <path class="ln" d="M670 175V195H460V253" marker-end="url(#a)"/>
+
+  <rect class="ai" x="790" y="95" width="170" height="80" rx="8"/>
+  <text class="t" x="802" y="119">Nemotron</text>
+  <text class="s" x="802" y="138">on Nebius Token Factory</text>
+  <text class="s" x="802" y="155">tiers: Nano, Super, Ultra</text>
+  <path class="ln" d="M550 300H800V177" marker-end="url(#a)"/>
+  <text class="l" x="590" y="292">each gap and its code</text>
+  <path class="ln" d="M935 177V373" marker-end="url(#a)"/>
+  <text class="l" x="842" y="330">candidate test</text>
+
+  <rect class="box" x="370" y="375" width="580" height="75" rx="8"/>
+  <text class="t" x="382" y="400">Verify each test, then score it</text>
+  <text class="s" x="382" y="421">kept only if it passes, runs the gap (or takes the branch never taken)</text>
+  <text class="s" x="382" y="438">and asserts a non-constant value. A mutation check then scores it.</text>
+  <path class="ln" d="M460 345V373" marker-end="url(#a)"/>
+
+  <path class="ln" d="M660 470V520H145V327" marker-end="url(#a)"/>
+  <text class="l" x="350" y="513">verified tests, mutation scores, and what was rejected: back to the panel</text>
+
+  <text class="s" x="20" y="545">Besides the clone, only the model calls leave the VM: the diff and source go to Nebius Token Factory. Public repositories only.</text>
+</svg>

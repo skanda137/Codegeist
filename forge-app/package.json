@@ -1,0 +1,17 @@
+{
+  "name": "vtga-forge-app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Forge app for the Verified Test-Gap Agent: Bitbucket PR panel and Rovo ship-check agent",
+  "scripts": {
+    "test": "node --test test/lib.test.js"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  }
+}

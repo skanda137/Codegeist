@@ -20,6 +20,8 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import hashlib
+import json
 import os
 import re
 import time
@@ -382,10 +384,17 @@ def _client():
     from openai import OpenAI  # lazy so tests don't need the package
 
     key, base = _provider()
-    # The SDK retries only connection errors, 408/409/429 and 5xx; auth and
-    # bad-request errors fail on the first call.
-    return OpenAI(base_url=base, api_key=key, max_retries=2)
+    # No SDK retries: the SDK retries timeouts too, so max_retries=2 made one call up to 3 x the
+    # timeout. A failed call spends the attempt instead (run_pipeline.TRANSIENT_LLM_ERRORS), and
+    # the next attempt is the retry, so the job deadline can account for every call.
+    return OpenAI(base_url=base, api_key=key, max_retries=LLM_MAX_RETRIES)
 
+
+# Per request. The longest call in the Oct 23-24 evals was at most 13.5 s (gap seconds / model
+# calls, docs/evidence/eval_*.csv, 238 gaps); 30 s is over twice that.
+LLM_CALL_TIMEOUT = 30
+LLM_MAX_RETRIES = 0
+LLM_CALLS_PER_ATTEMPT = 2  # generate_test: a first call and at most one repair call
 
 # One (model, prompt_tokens, completion_tokens, seconds) per Token Factory call, in
 # order. Read by eval/run_eval.py for token and latency accounting; nothing else.
@@ -403,13 +412,44 @@ def token_factory_llm(model: str, messages: list, temperature: float) -> str:
         temperature=temperature,
         top_p=0.95,
         max_tokens=1800,
-        timeout=90,
+        timeout=LLM_CALL_TIMEOUT,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
     usage = getattr(resp, "usage", None)
     USAGE.append((model, usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0,
                   time.monotonic() - start))
     return resp.choices[0].message.content or ""
+
+
+LLM_LOG_ENV = "VTGA_LLM_LOG_DIR"
+
+
+def _log_llm_call(gap, tier: str, attempt: int, call: str, messages: list, raw: str, code: str,
+                  problems: list[str]) -> None:
+    """Opt-in: when VTGA_LLM_LOG_DIR is set, append one JSON line per model call to
+    <dir>/llm-<UTC date>.jsonl, so lint rejections can be explained afterwards. Logs only the
+    fields below: never the key, the base URL, model IDs or any other environment value.
+    The prompt is stored as a hash; the raw reply and extracted code are stored in full.
+    A log directory that cannot be written raises (no silent loss of the record)."""
+    log_dir = os.getenv(LLM_LOG_ENV)
+    if not log_dir:
+        return
+    now = time.gmtime()
+    entry = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", now),
+        "gap": str(gap),
+        "tier": tier,
+        "attempt": attempt,
+        "call": call,
+        "prompt_sha256": hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest(),
+        "raw_reply": raw,
+        "extracted_code": code,
+        "lint_problems": problems,
+    }
+    path = Path(log_dir) / f"llm-{time.strftime('%Y-%m-%d', now)}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
 
 
 # --------------------------------------------------------------------------
@@ -438,6 +478,7 @@ def generate_test(
     code = extract_code(raw)
 
     problems = lint_candidate(code)
+    _log_llm_call(gap, tier, attempt, "first", messages, raw, code, problems)
     if problems:  # one cheap repair round before bothering the sandbox
         messages = messages + [
             {"role": "assistant", "content": raw},
@@ -448,8 +489,10 @@ def generate_test(
                 + ". Return the corrected full test in a single ```python block.",
             },
         ]
-        code = extract_code(llm(model, messages, temp))
+        raw = llm(model, messages, temp)
+        code = extract_code(raw)
         problems = lint_candidate(code)
+        _log_llm_call(gap, tier, attempt, "repair", messages, raw, code, problems)
         if problems:
             raise CandidateRejected(problems, code=code, tier=tier)
 

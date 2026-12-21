@@ -109,3 +109,45 @@ def test_default_run_has_no_network(tmp_path):
     assert not r.ok
     assert "CONNECTED" not in r.stdout
     assert "Network is unreachable" in r.stderr, r.stderr
+
+
+@pytest.fixture
+def state_dir():
+    """A stand-in for the backend's /var/lib/vtga: outside /tmp, $HOME and /mnt, which the sandbox
+    already hides, so without hidden_paths the code under test could read it."""
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp(prefix="vtga-state-", dir="/var/tmp")
+    (open(os.path.join(d, "jobs.sqlite3"), "w")).write("CANARY-STATE-7c1d\n")
+    os.mkdir(os.path.join(d, "llm-log"))
+    (open(os.path.join(d, "llm-log", "llm-2026-12-02.jsonl"), "w")).write("CANARY-LOG-7c1d\n")
+    yield d
+    shutil.rmtree(d)
+
+
+def test_state_dir_is_readable_without_hidden_paths(tmp_path, state_dir):
+    """Control: the leak the fix closes (the sandbox ro-binds /, so other jobs' data is visible)."""
+    r = LocalSandboxClient(cwd=str(tmp_path)).run(f"cat {state_dir}/jobs.sqlite3")
+    assert r.ok and "CANARY-STATE-7c1d" in r.stdout, r.stderr
+
+
+def test_hidden_paths_are_empty_inside_the_sandbox(tmp_path, state_dir):
+    sb = LocalSandboxClient(cwd=str(tmp_path), hidden_paths=[state_dir, os.path.join(state_dir, "llm-log")])
+    r = sb.run(f"cat {state_dir}/jobs.sqlite3 {state_dir}/llm-log/*.jsonl 2>&1; ls -A {state_dir}")
+    assert "CANARY" not in r.stdout + r.stderr
+    assert "No such file or directory" in r.stdout, r.stdout
+    assert sb.hidden_paths == [os.path.realpath(state_dir)]  # llm-log is under it: no extra mount point
+    assert sb.run(f"ls -A {state_dir}").stdout == ""
+    assert sb.run(f"echo x > {state_dir}/planted").ok  # a throwaway tmpfs, like $HOME
+    assert sorted(os.listdir(state_dir)) == ["jobs.sqlite3", "llm-log"]  # host side untouched
+    assert sb.run("echo x > inside.txt").ok  # the workdir still works
+
+
+def test_hidden_paths_that_do_not_exist_are_skipped(tmp_path):
+    sb = LocalSandboxClient(cwd=str(tmp_path), hidden_paths=["/var/lib/vtga-does-not-exist"])
+    assert sb.run("true").ok
+
+
+def test_hidden_path_may_not_contain_the_workdir(tmp_path):
+    with pytest.raises(ValueError, match="workdir"):
+        LocalSandboxClient(cwd=str(tmp_path / "x"), hidden_paths=[str(tmp_path)])
